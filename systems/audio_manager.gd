@@ -126,6 +126,7 @@ func _generate_all_audio() -> void:
 	_sounds["complete"] = _make_complete()
 	_sounds["unlock"] = _make_unlock()
 	_sounds["laser_warn"] = _make_laser_warn()
+	_sounds["transition"] = _make_transition()
 	_sounds["thrust"] = _make_thrust_loop()
 	_sounds["music"] = _make_synthwave_loop()
 
@@ -277,6 +278,21 @@ func _make_laser_warn() -> AudioStreamWAV:
 		var t := float(i) / MIX_RATE
 		var env := sin(PI * (t / dur))
 		arr[i] = sin(TAU * 1180.0 * t) * env * 0.2
+	return _build_wav(arr)
+
+func _make_transition() -> AudioStreamWAV:
+	var dur := 0.36
+	var n := int(MIX_RATE * dur)
+	var arr := PackedFloat32Array()
+	arr.resize(n)
+	var phase := 0.0
+	for i in range(n):
+		var t := float(i) / MIX_RATE
+		var p := t / dur
+		var freq := lerpf(280.0, 740.0, p * p)
+		phase += TAU * freq / MIX_RATE
+		var env := sin(PI * p) * 0.42
+		arr[i] = (sin(phase) * 0.72 + sin(phase * 1.5) * 0.22) * env
 	return _build_wav(arr)
 
 func _make_thrust_loop() -> AudioStreamWAV:

@@ -153,7 +153,7 @@ func _build_ui() -> void:
 	btn_box.add_child(_play_btn)
 
 	var levels_btn := Button.new()
-	levels_btn.text = "LEVELS  •  WORLD 01"
+	levels_btn.text = "SELECT WORLD (10)"
 	levels_btn.custom_minimum_size = Vector2(0, 56)
 	levels_btn.add_theme_font_size_override("font_size", 19)
 	UITheme.apply_primary_button(levels_btn, UITheme.PURPLE)
@@ -184,7 +184,7 @@ func _build_ui() -> void:
 
 	# Bottom footer badge
 	var footer := Label.new()
-	footer.text = "WORLD 01: NEON CITY   •   OFFLINE READY"
+	footer.text = "10 UNIQUE WORLDS   •   OFFLINE READY"
 	footer.position = Vector2(0, 902)
 	footer.size = Vector2(540, 28)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -9,6 +9,8 @@ var _card: PanelContainer
 var _music_toggle: Button
 var _sfx_toggle: Button
 var _vib_toggle: Button
+var _motion_toggle: Button
+var _contrast_toggle: Button
 var _music_slider: HSlider
 var _sfx_slider: HSlider
 
@@ -29,17 +31,17 @@ func _build_ui() -> void:
 	add_child(center)
 
 	_card = PanelContainer.new()
-	_card.custom_minimum_size = Vector2(430, 500)
+	_card.custom_minimum_size = Vector2(436, 610)
 	var style := UITheme.make_panel_style(Color(0.055, 0.085, 0.22, 0.97), Color(0.0, 0.88, 1.0, 0.58), 28, 2, 0.65)
 	style.content_margin_left = 28
 	style.content_margin_right = 28
-	style.content_margin_top = 28
-	style.content_margin_bottom = 26
+	style.content_margin_top = 26
+	style.content_margin_bottom = 24
 	_card.add_theme_stylebox_override("panel", style)
 	center.add_child(_card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 12)
 	_card.add_child(v)
 
 	var title := Label.new()
@@ -72,6 +74,23 @@ func _build_ui() -> void:
 	# Vibration row
 	_vib_toggle = _make_toggle_row(v, "VIBRATION", func():
 		SaveManager.set_audio_setting("vibration_enabled", not bool(SaveManager.data["vibration_enabled"]))
+		_refresh()
+	)
+
+	# Accessibility section
+	var acc_hdr := Label.new()
+	acc_hdr.text = "ACCESSIBILITY"
+	acc_hdr.add_theme_font_size_override("font_size", 12)
+	acc_hdr.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
+	v.add_child(acc_hdr)
+
+	_motion_toggle = _make_toggle_row(v, "REDUCED MOTION", func():
+		SaveManager.set_audio_setting("reduced_motion", not bool(SaveManager.data.get("reduced_motion", false)))
+		_refresh()
+	)
+
+	_contrast_toggle = _make_toggle_row(v, "HIGH CONTRAST", func():
+		SaveManager.set_audio_setting("high_contrast", not bool(SaveManager.data.get("high_contrast", false)))
 		_refresh()
 	)
 
@@ -165,5 +184,9 @@ func _refresh() -> void:
 	_music_toggle.text = "ON" if bool(SaveManager.data["music_enabled"]) else "OFF"
 	_sfx_toggle.text = "ON" if bool(SaveManager.data["sfx_enabled"]) else "OFF"
 	_vib_toggle.text = "ON" if bool(SaveManager.data["vibration_enabled"]) else "OFF"
+	if _motion_toggle != null:
+		_motion_toggle.text = "ON" if bool(SaveManager.data.get("reduced_motion", false)) else "OFF"
+	if _contrast_toggle != null:
+		_contrast_toggle.text = "ON" if bool(SaveManager.data.get("high_contrast", false)) else "OFF"
 	_music_slider.value = float(SaveManager.data["music_volume"])
 	_sfx_slider.value = float(SaveManager.data["sfx_volume"])

@@ -7,6 +7,7 @@ extends CanvasLayer
 signal pause_pressed
 
 var _level_label: Label
+var _world_label: Label
 var _star_icons: Array[StarIcon] = []
 var _coin_label: Label
 var _progress_fill: ColorRect
@@ -43,27 +44,35 @@ func _build_ui() -> void:
 	_pause_btn.pressed.connect(func(): pause_pressed.emit())
 	bar.add_child(_pause_btn)
 
-	# Level badge
+	# Level badge + tiny world theme name stacked neatly
 	_level_label = Label.new()
 	_level_label.text = "LVL 01"
-	_level_label.position = Vector2(60, 12)
-	_level_label.size = Vector2(96, 32)
-	_level_label.add_theme_font_size_override("font_size", 18)
+	_level_label.position = Vector2(58, 7)
+	_level_label.size = Vector2(124, 24)
+	_level_label.add_theme_font_size_override("font_size", 17)
 	_level_label.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
 	bar.add_child(_level_label)
 
-	# Three star slots (centered)
+	_world_label = Label.new()
+	_world_label.text = "NEON CITY"
+	_world_label.position = Vector2(58, 29)
+	_world_label.size = Vector2(128, 18)
+	_world_label.add_theme_font_size_override("font_size", 10)
+	_world_label.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+	bar.add_child(_world_label)
+
+	# Three star slots (centered slightly right to give room for world name)
 	var stars_box := HBoxContainer.new()
-	stars_box.position = Vector2(182, 8)
-	stars_box.size = Vector2(138, 40)
+	stars_box.position = Vector2(204, 9)
+	stars_box.size = Vector2(124, 38)
 	stars_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	stars_box.add_theme_constant_override("separation", 6)
+	stars_box.add_theme_constant_override("separation", 5)
 	stars_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(stars_box)
 
 	for i in range(3):
 		var si := StarIcon.new()
-		si.custom_minimum_size = Vector2(36, 36)
+		si.custom_minimum_size = Vector2(34, 34)
 		si.filled = false
 		stars_box.add_child(si)
 		_star_icons.append(si)
@@ -125,8 +134,18 @@ func _build_ui() -> void:
 	_progress_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_bg.add_child(_progress_knob)
 
-func setup_level(level_num: int) -> void:
+func setup_level(level_num: int, theme: Dictionary = {}) -> void:
+	var th := theme if not theme.is_empty() else WorldThemes.get_theme(level_num)
+	var p_col: Color = th["primary"]
 	_level_label.text = "LVL %02d" % level_num
+	_level_label.add_theme_color_override("font_color", p_col.lightened(0.22))
+	if _world_label != null:
+		_world_label.text = str(th["title"])
+	_progress_fill.color = p_col
+	if _progress_track is Panel:
+		var ts := (_progress_track as Panel).get_theme_stylebox("panel")
+		if ts is StyleBoxFlat:
+			(ts as StyleBoxFlat).border_color = Color(p_col.r, p_col.g, p_col.b, 0.45)
 	_coin_label.text = "0"
 	for si in _star_icons:
 		si.filled = false

@@ -32,6 +32,7 @@ var _portal_target: Vector2 = Vector2.ZERO
 var _skin_accent: Color = Color("#00e5ff")
 
 func _ready() -> void:
+	add_to_group("player")
 	apply_skin(SaveManager.get_selected_skin())
 	visual.set_state(RobotVisual.AnimState.IDLE)
 	velocity = Vector2.ZERO
@@ -85,6 +86,8 @@ func start_run(speed: float = 225.0) -> void:
 	is_active = true
 	is_dead = false
 	is_victorious = false
+	if collision_shape != null:
+		collision_shape.disabled = false
 	velocity = Vector2(forward_speed, 0.0)
 	visual.set_state(RobotVisual.AnimState.FLYING)
 	visual.scale = Vector2.ONE
@@ -194,6 +197,8 @@ func win(portal_center: Vector2) -> void:
 		return
 	is_victorious = true
 	is_active = false
+	_input_held = false
+	_touch_held = false
 	_portal_target = portal_center
 	velocity = Vector2.ZERO
 	AudioManager.set_thrust_active(false)

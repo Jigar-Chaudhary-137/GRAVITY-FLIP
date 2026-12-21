@@ -17,6 +17,17 @@ var state: LaserState = LaserState.OFF
 var _timer: float = 0.0
 var _time: float = 0.0
 var _hit_shape: CollisionShape2D
+var _haz_col: Color = Color("#ff2e63")
+var _core_col: Color = Color("#ff99b8")
+var _cap_bg: Color = Color("#172140")
+var _cap_border: Color = Color("#465d94")
+
+func apply_theme(theme: Dictionary) -> void:
+	_haz_col = theme.get("hazard", _haz_col)
+	_core_col = theme.get("hazard_core", _core_col)
+	_cap_bg = theme.get("block_mid", _cap_bg)
+	_cap_border = theme.get("primary", _cap_border)
+	queue_redraw()
 
 func _ready() -> void:
 	collision_layer = 4
@@ -104,27 +115,27 @@ func _draw() -> void:
 		draw_circle(bot.lerp(top, p), 5.0, Color(1.0, 0.9, 0.4, 0.85))
 	elif state == LaserState.ON:
 		var flicker := 0.9 + 0.1 * sin(_time * 55.0)
-		draw_line(top, bot, Color(1.0, 0.12, 0.42, 0.24 * flicker), 28.0)
-		draw_line(top, bot, Color(1.0, 0.20, 0.48, 0.55 * flicker), 14.0)
-		draw_line(top, bot, Color(1.0, 0.55, 0.72, 0.92), 6.5)
-		draw_line(top, bot, Color(1.0, 0.97, 1.0, 1.0), 2.5)
+		draw_line(top, bot, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.25 * flicker), 28.0)
+		draw_line(top, bot, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.58 * flicker), 14.0)
+		draw_line(top, bot, Color(_core_col.r, _core_col.g, _core_col.b, 0.92), 6.5)
+		draw_line(top, bot, Color(1.0, 0.98, 1.0, 1.0), 2.5)
 		# Sparks at emitters
-		draw_circle(top + Vector2(0, 10), 8.0 * flicker, Color(1.0, 0.45, 0.65, 0.6))
-		draw_circle(bot - Vector2(0, 10), 8.0 * flicker, Color(1.0, 0.45, 0.65, 0.6))
+		draw_circle(top + Vector2(0, 10), 8.0 * flicker, Color(_core_col.r, _core_col.g, _core_col.b, 0.6))
+		draw_circle(bot - Vector2(0, 10), 8.0 * flicker, Color(_core_col.r, _core_col.g, _core_col.b, 0.6))
 	else:
 		# Subtle dotted inactive guide so player knows a laser gate is here
 		var segs := int(beam_height / 20.0)
 		for i in range(segs):
 			var y0 := -hh + float(i) * 20.0 + 4.0
-			draw_line(Vector2(0, y0), Vector2(0, minf(y0 + 7.0, hh)), Color(1.0, 0.28, 0.52, 0.16), 1.5)
+			draw_line(Vector2(0, y0), Vector2(0, minf(y0 + 7.0, hh)), Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.22), 1.6)
 
 	# Emitter housings (top & bottom)
-	var cap_col := Color("#ff3b6b") if state == LaserState.ON else (Color("#ffd166") if state == LaserState.WARNING else Color("#4a5d8a"))
+	var cap_col := _haz_col if state == LaserState.ON else (Color("#ffd166") if state == LaserState.WARNING else Color("#5e749e"))
 	for sign_y in [-1.0, 1.0]:
 		var cy: float = sign_y * hh
 		var h_off := -12.0 if sign_y < 0.0 else 0.0
-		draw_rect(Rect2(-18.0, cy + h_off, 36.0, 14.0), Color("#172140"))
-		draw_rect(Rect2(-18.0, cy + h_off, 36.0, 14.0), Color("#465d94"), false, 2.0)
+		draw_rect(Rect2(-18.0, cy + h_off, 36.0, 14.0), _cap_bg)
+		draw_rect(Rect2(-18.0, cy + h_off, 36.0, 14.0), _cap_border, false, 2.0)
 		draw_rect(Rect2(-11.0, cy + (-2.0 if sign_y < 0.0 else -12.0), 22.0, 14.0), Color("#0d142b"))
 		draw_circle(Vector2(0, cy + (-5.0 if sign_y < 0.0 else 5.0)), 4.6, cap_col)
 		draw_circle(Vector2(0, cy + (-5.0 if sign_y < 0.0 else 5.0)), 2.2, Color(1, 1, 1, 0.8))

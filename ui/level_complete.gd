@@ -17,6 +17,7 @@ var _criteria_labels: Array[Label] = []
 var _coins_lbl: Label
 var _time_lbl: Label
 var _next_btn: Button
+var _main_menu_btn: Button
 
 func _ready() -> void:
 	layer = 55
@@ -182,6 +183,7 @@ func _build_ui() -> void:
 	UITheme.apply_secondary_button(menu_btn)
 	menu_btn.pressed.connect(func(): main_menu_requested.emit())
 	btn_row.add_child(menu_btn)
+	_main_menu_btn = menu_btn
 
 func show_results(
 	level_info: Dictionary,
@@ -194,13 +196,21 @@ func show_results(
 	has_next: bool
 ) -> void:
 	var num := int(level_info["num"])
+	var th := WorldThemes.get_theme(num)
+	var p_col: Color = th["primary"]
+	var cs := _card.get_theme_stylebox("panel")
+	if cs is StyleBoxFlat:
+		(cs as StyleBoxFlat).border_color = Color(p_col.r, p_col.g, p_col.b, 0.72)
 	var par := float(level_info["par_time"])
-	_title_lbl.text = "WORLD 01 CLEARED!" if num == 10 else "LEVEL COMPLETE!"
+	_title_lbl.text = "SINGULARITY CONQUERED!" if num == 10 else "LEVEL COMPLETE!"
+	_title_lbl.add_theme_color_override("font_color", p_col.lightened(0.2))
 	_sub_lbl.text = "LVL %02d  •  %s" % [num, str(level_info["name"])]
 	var collected := maxi(0, total_coins_earned - bonus_coins)
 	_coins_lbl.text = "+%d (+%d)" % [collected, bonus_coins] if bonus_coins > 0 else "+%d" % total_coins_earned
 	_time_lbl.text = ("%.1fs  NEW!" % completion_time) if is_new_best else ("%.1fs" % completion_time)
 	_next_btn.text = "NEXT LEVEL" if has_next else "MAIN MENU"
+	if _main_menu_btn != null:
+		_main_menu_btn.visible = has_next
 
 	var lines := [
 		["[✓] Clear the level" if bool(criteria_flags[0]) else "[ ] Clear the level", bool(criteria_flags[0])],

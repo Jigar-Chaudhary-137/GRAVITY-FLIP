@@ -43,6 +43,8 @@ func _default_data() -> Dictionary:
 		"music_volume": 0.6,
 		"sfx_volume": 0.85,
 		"vibration_enabled": true,
+		"reduced_motion": false,
+		"high_contrast": false,
 	}
 
 func load_data() -> void:
@@ -113,6 +115,8 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	out["music_volume"] = clampf(float(raw.get("music_volume", 0.6)), 0.0, 1.0)
 	out["sfx_volume"] = clampf(float(raw.get("sfx_volume", 0.85)), 0.0, 1.0)
 	out["vibration_enabled"] = bool(raw.get("vibration_enabled", true))
+	out["reduced_motion"] = bool(raw.get("reduced_motion", false))
+	out["high_contrast"] = bool(raw.get("high_contrast", false))
 	return out
 
 func save_data() -> void:
@@ -248,6 +252,6 @@ func record_level_completion(
 	}
 
 func set_audio_setting(key: String, value: Variant) -> void:
-	if key in ["music_enabled", "sfx_enabled", "music_volume", "sfx_volume", "vibration_enabled"]:
+	if key in ["music_enabled", "sfx_enabled", "music_volume", "sfx_volume", "vibration_enabled", "reduced_motion", "high_contrast"]:
 		data[key] = value
 		save_data()

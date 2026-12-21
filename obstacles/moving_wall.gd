@@ -15,6 +15,14 @@ var _time: float = 0.0
 var _col_shape: CollisionShape2D
 var _hazard_area: Area2D
 var _hazard_shape: CollisionShape2D
+var _body_col: Color = Color("#1e1036")
+var _inner_col: Color = Color("#2a164a")
+
+func apply_theme(theme: Dictionary) -> void:
+	accent_color = theme.get("hazard", accent_color)
+	_body_col = theme.get("hazard_base", _body_col)
+	_inner_col = theme.get("block_mid", _inner_col)
+	queue_redraw()
 
 func _ready() -> void:
 	collision_layer = 1 # World
@@ -75,9 +83,9 @@ func _draw() -> void:
 	# Outer warning aura
 	draw_rect(r.grow(5.0), Color(accent_color.r, accent_color.g, accent_color.b, 0.14))
 	# Body fill
-	draw_rect(r, Color("#1e1036"))
+	draw_rect(r, _body_col)
 	# Subtle beveled inner plate
-	draw_rect(r.grow(-5.0), Color("#2a164a"))
+	draw_rect(r.grow(-5.0), _inner_col)
 
 	# Hazard chevron stripes
 	var stripe_step := 22.0

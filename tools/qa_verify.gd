@@ -158,11 +158,72 @@ func _ready() -> void:
 	_check(coin_hits[0] == 1, "8. Coin prevents duplicate pickup")
 	coin.queue_free()
 
-	# 9. Exit Portal & Victory flow
+	# 9. Exit Portal & Victory flow (ALL 8 edge-case tests!)
 	var portal_test := (load("res://obstacles/exit_portal.tscn") as PackedScene).instantiate() as ExitPortal
+	portal_test.position = Vector2(2000.0, 496.0)
 	add_child(portal_test)
+	var portal_hits := [0]
+	portal_test.portal_entered.connect(func(_pos: Vector2): portal_hits[0] += 1)
+
+	# 9a. Far away must NOT trigger prematurely
+	player.start_run(220.0)
+	player.global_position = Vector2(1800.0, 496.0) # 200px away
+	await _wait_physics(3)
+	_check(not portal_test.is_activated and not player.is_victorious and portal_hits[0] == 0, "9a. Portal does NOT trigger prematurely when far away (200px)")
+
+	# 9b. Robot reaches exact portal center
+	player.global_position = Vector2(2000.0, 496.0)
+	await _wait_physics(2)
+	_check(portal_test.is_activated and player.is_victorious and portal_hits[0] == 1, "9b. Portal triggers at exact center & emits signal once")
+
+	# 9c. Duplicate collision/signal MUST NOT trigger twice
 	portal_test._on_body_entered(player)
-	_check(player.is_victorious, "9. Exit Portal triggers victory state cleanly")
+	portal_test._try_activate(player)
+	await _wait_physics(2)
+	_check(portal_hits[0] == 1, "9c. Portal completion fires strictly once (no duplicate trigger)")
+
+	# 9d. Reset portal works cleanly (restart scenario)
+	portal_test.reset_portal()
+	player.start_run(220.0)
+	_check(not portal_test.is_activated and portal_test.monitoring, "9d. reset_portal() re-arms portal cleanly for restart")
+
+	# 9e. Outer capture ring (NOT center) from left edge triggers cleanly
+	portal_hits[0] = 0
+	player.global_position = Vector2(2000.0 - 78.0, 496.0) # outer edge, NOT center
+	await _wait_physics(2)
+	_check(portal_test.is_activated and player.is_victorious and portal_hits[0] == 1, "9e. Outer capture radius activates without reaching center")
+
+	# 9f. Approaches from above / below / diagonal angles while holding thrust
+	var angles_ok := true
+	for offset in [Vector2(0, -80), Vector2(0, 80), Vector2(-56, -56), Vector2(-56, 56)]:
+		portal_test.reset_portal()
+		player.start_run(240.0)
+		player.set_touch_held(true)
+		player.global_position = portal_test.position + offset
+		await _wait_physics(2)
+		if not (portal_test.is_activated and player.is_victorious and not player._touch_held):
+			angles_ok = false
+			push_error("Portal angle test failed for offset %s (activated=%s vic=%s held=%s)" % [str(offset), portal_test.is_activated, player.is_victorious, player._touch_held])
+	_check(angles_ok, "9f. Portal captures from top, bottom, and diagonals & clears held input")
+
+	# 9g. High-speed fly-over past portal center X (simulates missed Area2D signal / steep angle)
+	portal_test.reset_portal()
+	portal_hits[0] = 0
+	player.start_run(900.0)
+	player.global_position = Vector2(2045.0, 180.0) # high near ceiling, past portal X!
+	await _wait_physics(2)
+	_check(portal_test.is_activated and player.is_victorious and portal_hits[0] == 1, "9g. High-speed finish-line fallback prevents infinite loop")
+
+	# 9h. Verify Level 01 coins/stars awarded ONLY once if portal fires repeatedly in game.gd
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.save_data()
+	var coins_before := SaveManager.get_total_coins()
+	game_inst._run_coins = 10
+	game_inst._is_ended = false
+	game_inst._on_portal_reached(Vector2(4900, 496))
+	game_inst._on_portal_reached(Vector2(4900, 496)) # duplicate call!
+	var expected_after := coins_before + 10 + int(LevelManager.get_level_info(1)["bonus_coins"])
+	_check(SaveManager.get_total_coins() == expected_after and SaveManager.is_level_unlocked(2), "9h. Coins/stars awarded strictly once & next level unlocked")
 	portal_test.queue_free()
 
 	game_inst.queue_free()
@@ -215,6 +276,28 @@ func _ready() -> void:
 
 	# 20. AdService passive check & Scene transition helper existence
 	_check(not AdService.is_ads_supported() and not AdService.show_rewarded_ad("test") and GameManager.has_method("change_scene"), "19-20. AdService inactive/ad-free & GameManager transitions ready")
+
+	# 21. 10 distinct WorldThemes check (unique titles & sky/primary palettes)
+	var seen_titles := {}
+	var seen_primaries := {}
+	var themes_ok := WorldThemes.get_theme_count() == 10
+	for i in range(1, 11):
+		var th := WorldThemes.get_theme(i)
+		var t_name := str(th["title"])
+		var p_hex := (th["primary"] as Color).to_html(false)
+		if seen_titles.has(t_name) or seen_primaries.has(p_hex):
+			themes_ok = false
+			push_error("Duplicate world theme title/color on level %d (%s / %s)" % [i, t_name, p_hex])
+		seen_titles[t_name] = true
+		seen_primaries[p_hex] = true
+	_check(themes_ok, "21. All 10 WorldThemes have unique titles & distinct primary palettes")
+
+	# 22. Accessibility settings persistence check
+	SaveManager.set_audio_setting("reduced_motion", true)
+	SaveManager.set_audio_setting("high_contrast", true)
+	SaveManager.data = {}
+	SaveManager.load_data()
+	_check(bool(SaveManager.data["reduced_motion"]) and bool(SaveManager.data["high_contrast"]), "22. Accessibility settings (reduced_motion & high_contrast) persist")
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

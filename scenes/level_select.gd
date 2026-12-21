@@ -95,14 +95,14 @@ func _build_ui() -> void:
 	wrow.add_child(winfo)
 
 	_world_label = Label.new()
-	_world_label.text = "WORLD 01  •  NEON CITY"
+	_world_label.text = "10 DISTINCT WORLDS"
 	_world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_world_label.add_theme_font_size_override("font_size", 18)
 	_world_label.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
 	winfo.add_child(_world_label)
 
 	var wsub := Label.new()
-	wsub.text = "10 HANDCRAFTED LEVELS  •  MORE WORLDS SOON"
+	wsub.text = "TAP AN UNLOCKED WORLD TO PLAY"
 	wsub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wsub.add_theme_font_size_override("font_size", 11)
 	wsub.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
@@ -135,29 +135,43 @@ func _build_ui() -> void:
 
 func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_current: bool, stars: int) -> Button:
 	var num := int(info["num"])
+	var th := WorldThemes.get_theme(num)
+	var p_col: Color = th["primary"]
+	var s_col: Color = th["secondary"]
+	var base_bg: Color = th["card_bg"]
+
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(239, 134)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var border_col := Color("#00e5ff") if is_current else (Color("#2dd4bf") if completed else (Color("#8b5cf6") if unlocked else Color(0.28, 0.34, 0.52, 0.45)))
-	var bg_col := Color(0.08, 0.14, 0.34, 0.94) if is_current else (Color(0.06, 0.10, 0.26, 0.92) if unlocked else Color(0.04, 0.06, 0.16, 0.72))
-	var normal := UITheme.make_button_style(bg_col, border_col, 18, 3 if is_current else 2, Color(border_col.r, border_col.g, border_col.b, 0.28 if is_current else 0.12), 14 if is_current else 6)
+	var border_col := p_col if (unlocked and not completed) else (Color(p_col.r, p_col.g, p_col.b, 0.85) if completed else Color(p_col.r * 0.45, p_col.g * 0.45, p_col.b * 0.45, 0.42))
+	var bg_col := base_bg.lightened(0.12) if is_current else (base_bg if unlocked else base_bg.darkened(0.45))
+	bg_col.a = 0.96 if unlocked else 0.72
+	var normal := UITheme.make_button_style(bg_col, border_col, 18, 3 if is_current else 2, Color(p_col.r, p_col.g, p_col.b, 0.34 if is_current else (0.16 if unlocked else 0.06)), 14 if is_current else 6)
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = bg_col.lightened(0.10)
-	hover.border_color = border_col.lightened(0.2)
+	hover.bg_color = bg_col.lightened(0.12)
+	hover.border_color = p_col.lightened(0.25)
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", normal)
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
 
+	# Signature mini themed top color ribbon
+	var ribbon := ColorRect.new()
+	ribbon.color = Color(p_col.r, p_col.g, p_col.b, 0.85 if unlocked else 0.25)
+	ribbon.position = Vector2(18, 3)
+	ribbon.size = Vector2(203, 4)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(ribbon)
+
 	var pad := VBoxContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pad.offset_left = 14
 	pad.offset_right = -14
-	pad.offset_top = 12
-	pad.offset_bottom = -12
-	pad.add_theme_constant_override("separation", 4)
+	pad.offset_top = 13
+	pad.offset_bottom = -10
+	pad.add_theme_constant_override("separation", 3)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(pad)
 
@@ -169,21 +183,21 @@ func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_cur
 	var num_lbl := Label.new()
 	num_lbl.text = "%02d" % num
 	num_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	num_lbl.add_theme_font_size_override("font_size", 28)
-	num_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT if unlocked else UITheme.TEXT_DIM)
+	num_lbl.add_theme_font_size_override("font_size", 27)
+	num_lbl.add_theme_color_override("font_color", p_col.lightened(0.2) if unlocked else UITheme.TEXT_DIM)
 	top.add_child(num_lbl)
 
 	var badge := Label.new()
 	badge.text = "LOCKED" if not unlocked else ("CLEARED" if completed else ("PLAY NEXT" if is_current else str(info["difficulty"])))
-	badge.add_theme_font_size_override("font_size", 11)
-	badge.add_theme_color_override("font_color", UITheme.TEXT_DIM if not unlocked else (UITheme.SUCCESS if completed else (UITheme.CYAN if is_current else UITheme.PURPLE)))
+	badge.add_theme_font_size_override("font_size", 10)
+	badge.add_theme_color_override("font_color", UITheme.TEXT_DIM if not unlocked else (UITheme.SUCCESS if completed else (p_col.lightened(0.2) if is_current else s_col)))
 	top.add_child(badge)
 
-	# Level name
+	# World theme name
 	var name_lbl := Label.new()
-	name_lbl.text = str(info["name"])
-	name_lbl.add_theme_font_size_override("font_size", 15)
-	name_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE if unlocked else UITheme.TEXT_DIM)
+	name_lbl.text = str(th["title"])
+	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE if unlocked else Color(0.55, 0.62, 0.78, 0.72))
 	pad.add_child(name_lbl)
 
 	# Par time / subtitle
@@ -194,8 +208,8 @@ func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_cur
 	elif best_t > 0.0:
 		sub_lbl.text = "Best %.1fs  •  Target %.1fs" % [best_t, float(info["par_time"])]
 	else:
-		sub_lbl.text = "Target %.1fs  •  %s" % [float(info["par_time"]), str(info["difficulty"])]
-	sub_lbl.add_theme_font_size_override("font_size", 11)
+		sub_lbl.text = "%s  •  %.1fs" % [str(th["tagline"]), float(info["par_time"])]
+	sub_lbl.add_theme_font_size_override("font_size", 10)
 	sub_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED if unlocked else UITheme.TEXT_DIM)
 	pad.add_child(sub_lbl)
 
@@ -207,7 +221,7 @@ func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_cur
 
 	for s_i in range(3):
 		var si := StarIcon.new()
-		si.custom_minimum_size = Vector2(24, 24)
+		si.custom_minimum_size = Vector2(23, 23)
 		si.filled = (unlocked and s_i < stars)
 		star_row.add_child(si)
 

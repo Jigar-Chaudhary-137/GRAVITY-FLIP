@@ -101,11 +101,12 @@ func _setup_fade_overlay() -> void:
 	_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_layer.add_child(_fade_rect)
 
-func change_scene(scene_path: String, fade_duration: float = 0.22) -> void:
+func change_scene(scene_path: String, fade_duration: float = 0.22, tint_color: Color = Color("#060918")) -> void:
 	if _is_transitioning:
 		return
 	_is_transitioning = true
 	AudioManager.set_thrust_active(false)
+	_fade_rect.color = tint_color
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var tw := create_tween()
@@ -131,10 +132,13 @@ func change_scene(scene_path: String, fade_duration: float = 0.22) -> void:
 
 func start_level(level_num: int) -> void:
 	current_level = clampi(level_num, 1, LevelManager.get_level_count())
-	change_scene("res://scenes/game.tscn", 0.18)
+	var theme := WorldThemes.get_theme(current_level)
+	AudioManager.play_sfx("transition", 0.02, 0.55)
+	change_scene("res://scenes/game.tscn", 0.22, theme["transition"])
 
 func restart_level() -> void:
-	change_scene("res://scenes/game.tscn", 0.14)
+	var theme := WorldThemes.get_theme(current_level)
+	change_scene("res://scenes/game.tscn", 0.14, theme["transition"])
 
 func go_to_main_menu() -> void:
 	change_scene("res://scenes/main_menu.tscn", 0.22)

@@ -12,6 +12,15 @@ extends Area2D
 var _time: float = 0.0
 var _angle: float = 0.0
 var _shapes: Array[CollisionShape2D] = []
+var _haz_col: Color = Color("#ff2e63")
+var _spark_col: Color = Color("#ffdf8e")
+var _hub_bg: Color = Color("#151c3b")
+
+func apply_theme(theme: Dictionary) -> void:
+	_haz_col = theme.get("hazard", _haz_col)
+	_spark_col = theme.get("hazard_core", _spark_col)
+	_hub_bg = theme.get("block_dark", _hub_bg)
+	queue_redraw()
 
 func _ready() -> void:
 	collision_layer = 4
@@ -70,7 +79,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var pulse := 0.8 + 0.2 * sin(_time * 16.0)
 	# Subtle danger ring preview
-	draw_arc(Vector2.ZERO, blade_length, 0.0, TAU, 48, Color(1.0, 0.24, 0.45, 0.14), 1.5, true)
+	draw_arc(Vector2.ZERO, blade_length, 0.0, TAU, 48, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.16), 1.5, true)
 
 	for i in range(blade_count):
 		var a := TAU * float(i) / float(blade_count)
@@ -80,10 +89,10 @@ func _draw() -> void:
 		var perp := Vector2(-dir.y, dir.x)
 
 		# Outer electric glow
-		draw_line(base, tip, Color(1.0, 0.18, 0.46, 0.25 * pulse), 22.0)
-		draw_line(base, tip, Color(1.0, 0.28, 0.56, 0.62 * pulse), 11.0)
+		draw_line(base, tip, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.26 * pulse), 22.0)
+		draw_line(base, tip, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.65 * pulse), 11.0)
 		# Crisp electric core
-		draw_line(base, tip, Color(1.0, 0.88, 0.94, 0.95), 3.6)
+		draw_line(base, tip, Color(1.0, 0.94, 0.96, 0.95), 3.6)
 
 		# Jagged electric arc along blade
 		var arc_pts := PackedVector2Array()
@@ -94,18 +103,18 @@ func _draw() -> void:
 			if s > 0 and s < segs:
 				jag = sin(_time * 36.0 + float(i * 5 + s * 3)) * 5.5
 			arc_pts.append(base.lerp(tip, p) + perp * jag)
-		draw_polyline(arc_pts, Color("#ffdf8e"), 1.6, true)
+		draw_polyline(arc_pts, _spark_col, 1.6, true)
 
 		# Tip node cap
-		draw_circle(tip, 7.5, Color("#ff2e63"))
+		draw_circle(tip, 7.5, _haz_col)
 		draw_circle(tip, 3.5, Color(1.0, 0.95, 1.0))
 
 	# Central armored hub
-	draw_circle(Vector2.ZERO, 20.0, Color(1.0, 0.2, 0.45, 0.22 * pulse))
-	draw_circle(Vector2.ZERO, 16.5, Color("#151c3b"))
-	draw_arc(Vector2.ZERO, 16.5, 0.0, TAU, 24, Color("#ff3b6b"), 2.6, true)
-	draw_circle(Vector2.ZERO, 8.0, Color("#2c1238"))
-	draw_circle(Vector2.ZERO, 5.2, Color("#ff5c8a"))
+	draw_circle(Vector2.ZERO, 20.0, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.24 * pulse))
+	draw_circle(Vector2.ZERO, 16.5, _hub_bg)
+	draw_arc(Vector2.ZERO, 16.5, 0.0, TAU, 24, _haz_col, 2.6, true)
+	draw_circle(Vector2.ZERO, 8.0, _haz_col.darkened(0.55))
+	draw_circle(Vector2.ZERO, 5.2, _spark_col)
 	draw_circle(Vector2(-1.6, -1.6), 1.8, Color.WHITE)
 
 func _on_body_entered(body: Node2D) -> void:

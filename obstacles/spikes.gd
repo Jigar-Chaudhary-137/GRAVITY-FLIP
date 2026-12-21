@@ -11,6 +11,15 @@ extends Area2D
 
 var _time: float = 0.0
 var _hit_shape: CollisionShape2D
+var _haz_col: Color = Color("#ff2e63")
+var _core_col: Color = Color("#ff99b8")
+var _base_col: Color = Color("#230c20")
+
+func apply_theme(theme: Dictionary) -> void:
+	_haz_col = theme.get("hazard", _haz_col)
+	_core_col = theme.get("hazard_core", _core_col)
+	_base_col = theme.get("hazard_base", _base_col)
+	queue_redraw()
 
 func _ready() -> void:
 	collision_layer = 4 # Hazard
@@ -51,9 +60,12 @@ func _draw() -> void:
 
 	# Grounded hazard base bar
 	var base_y := 0.0 if facing_up else -10.0
-	draw_rect(Rect2(start_x - 4.0, base_y, total_w + 8.0, 10.0), Color("#230c20"))
-	draw_rect(Rect2(start_x - 2.0, base_y + (2.0 if facing_up else 5.0), total_w + 4.0, 3.0), Color(1.0, 0.23, 0.42, 0.65 * pulse))
+	draw_rect(Rect2(start_x - 4.0, base_y, total_w + 8.0, 10.0), _base_col)
+	draw_rect(Rect2(start_x - 2.0, base_y + (2.0 if facing_up else 5.0), total_w + 4.0, 3.0), Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.72 * pulse))
 
+	var hc := bool(SaveManager.data.get("high_contrast", false))
+	var dark_edge := _haz_col.darkened(0.55)
+	var mid_edge := _haz_col.darkened(0.22)
 	for i in range(spike_count):
 		var cx := start_x + (float(i) + 0.5) * spike_width
 		var hw := spike_width * 0.46
@@ -61,28 +73,28 @@ func _draw() -> void:
 		var bl := Vector2(cx - hw, 0.0)
 		var br := Vector2(cx + hw, 0.0)
 
-		# Outer soft red/magenta warning halo
+		# Outer soft warning halo
 		var halo_pts := PackedVector2Array([
 			Vector2(cx - hw - 4.0, 0.0),
 			Vector2(cx + hw + 4.0, 0.0),
 			Vector2(cx, dir * (spike_height + 7.0)),
 		])
-		draw_colored_polygon(halo_pts, Color(1.0, 0.16, 0.40, 0.18 * pulse))
+		draw_colored_polygon(halo_pts, Color(_haz_col.r, _haz_col.g, _haz_col.b, (0.28 if hc else 0.18) * pulse))
 
 		# Dark armored outer blade
 		var outer := PackedVector2Array([bl, br, tip])
-		draw_colored_polygon(outer, Color("#7a0d38"))
+		draw_colored_polygon(outer, dark_edge)
 
-		# Bright magenta/red inner energy facet
+		# Bright inner energy facet
 		var facet_l := PackedVector2Array([bl + Vector2(2.0, 0.0), Vector2(cx, 0.0), tip])
-		draw_colored_polygon(facet_l, Color("#ff2e63"))
+		draw_colored_polygon(facet_l, _haz_col)
 		var facet_r := PackedVector2Array([Vector2(cx, 0.0), br - Vector2(2.0, 0.0), tip])
-		draw_colored_polygon(facet_r, Color("#c9144a"))
+		draw_colored_polygon(facet_r, mid_edge)
 
 		# Hot core center spine
-		draw_line(Vector2(cx, dir * 4.0), tip - Vector2(0.0, dir * 4.0), Color(1.0, 0.85, 0.92, 0.85 * pulse), 2.2, true)
+		draw_line(Vector2(cx, dir * 4.0), tip - Vector2(0.0, dir * 4.0), Color(1.0, 0.94, 0.96, 0.88 * pulse), 2.2, true)
 		# Crisp bright edge outline
-		draw_polyline(PackedVector2Array([bl, tip, br]), Color("#ff99b8"), 1.6, true)
+		draw_polyline(PackedVector2Array([bl, tip, br]), _core_col, 2.2 if hc else 1.6, true)
 
 func _on_body_entered(body: Node2D) -> void:
 	if body is PlayerController:

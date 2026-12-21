@@ -35,12 +35,15 @@ func _ready() -> void:
 	_start_gameplay()
 
 func _build_scene() -> void:
-	# Fixed CanvasLayer behind world holding parallax Neon City background
+	# Fixed CanvasLayer behind world holding themed 10-World parallax background
+	var level_num := int(_level_info["num"])
+	var theme := WorldThemes.get_theme(level_num)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
 	add_child(bg_layer)
 	_bg = NeonBackground.new()
 	_bg.use_manual_scroll = true
+	_bg.theme_id = level_num
 	bg_layer.add_child(_bg)
 
 	# Load the handcrafted level scene
@@ -67,8 +70,9 @@ func _build_scene() -> void:
 	# UI Layers
 	_hud = HUD_SCENE.instantiate() as GameHUD
 	add_child(_hud)
-	_hud.setup_level(int(_level_info["num"]))
+	_hud.setup_level(level_num, theme)
 	_hud.pause_pressed.connect(_toggle_pause)
+	_show_world_intro_banner(level_num, theme)
 
 	_pause_menu = PAUSE_SCENE.instantiate() as PauseMenu
 	add_child(_pause_menu)
@@ -108,8 +112,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameManager.restart_level()
 		return
 
-	# Unified touch & mouse hold-to-rise (ignore presses on Pause button UI area!)
+	# Unified touch & mouse hold-to-rise (ignore presses after level end or on Pause button!)
 	if event is InputEventScreenTouch:
+		if _is_ended:
+			_active_pointers.clear()
+			_player.set_touch_held(false)
+			return
 		if event.pressed:
 			if not _hud.is_point_in_pause_button(event.position):
 				_active_pointers[event.index] = true
@@ -165,7 +173,7 @@ func _on_player_died() -> void:
 	_is_running = false
 	_active_pointers.clear()
 	_player.set_touch_held(false)
-	_shake_amount = 11.0
+	_shake_amount = 4.0 if bool(SaveManager.data.get("reduced_motion", false)) else 11.0
 
 	# Still bank any coins collected during the attempt!
 	if _run_coins > 0:
@@ -235,6 +243,62 @@ func _resume_game() -> void:
 		_player.set_touch_held(false)
 	_pause_menu.hide()
 	get_tree().paused = false
+
+func _show_world_intro_banner(level_num: int, theme: Dictionary) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+
+	var p_col: Color = theme["primary"]
+	var s_col: Color = theme["secondary"]
+	var banner := PanelContainer.new()
+	banner.position = Vector2(54, 134)
+	banner.size = Vector2(432, 76)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := UITheme.make_panel_style(Color(0.03, 0.05, 0.14, 0.86), p_col, 20, 2, 0.35)
+	bs.content_margin_left = 18
+	bs.content_margin_right = 18
+	bs.content_margin_top = 10
+	bs.content_margin_bottom = 10
+	banner.add_theme_stylebox_override("panel", bs)
+	layer.add_child(banner)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(vb)
+
+	var top_lbl := Label.new()
+	top_lbl.text = "LEVEL %02d  •  %s" % [level_num, str(theme["title"])]
+	top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_lbl.add_theme_font_size_override("font_size", 19)
+	top_lbl.add_theme_color_override("font_color", p_col.lightened(0.25))
+	vb.add_child(top_lbl)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = str(theme["tagline"]).to_upper()
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.add_theme_font_size_override("font_size", 11)
+	sub_lbl.add_theme_color_override("font_color", s_col.lightened(0.35))
+	vb.add_child(sub_lbl)
+
+	var reduced := bool(SaveManager.data.get("reduced_motion", false))
+	banner.modulate.a = 0.0
+	var start_x := banner.position.x
+	if not reduced:
+		banner.position.x = start_x - 24.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(banner, "modulate:a", 1.0, 0.28).set_ease(Tween.EASE_OUT)
+	if not reduced:
+		tw.tween_property(banner, "position:x", start_x, 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.chain().tween_interval(1.45)
+	tw.chain().tween_property(banner, "modulate:a", 0.0, 0.40).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func():
+		if is_instance_valid(layer):
+			layer.queue_free()
+	)
 
 func _on_next_level() -> void:
 	var num := int(_level_info["num"])

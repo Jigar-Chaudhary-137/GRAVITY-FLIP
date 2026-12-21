@@ -11,7 +11,7 @@ const LEVELS := [
 	{
 		"num": 1,
 		"world": 1,
-		"name": "FIRST LIGHT",
+		"name": "NEON CITY",
 		"subtitle": "Hold to rise, release to fall",
 		"scene": "res://levels/world_1/level_01.tscn",
 		"difficulty": "EASY",
@@ -22,9 +22,9 @@ const LEVELS := [
 	},
 	{
 		"num": 2,
-		"world": 1,
-		"name": "SKY DRIFT",
-		"subtitle": "Ride the neon wave",
+		"world": 2,
+		"name": "CYBER CIRCUIT",
+		"subtitle": "Ride the digital pulse",
 		"scene": "res://levels/world_1/level_02.tscn",
 		"difficulty": "EASY",
 		"speed": 220.0,
@@ -34,9 +34,9 @@ const LEVELS := [
 	},
 	{
 		"num": 3,
-		"world": 1,
-		"name": "CITY GATES",
-		"subtitle": "Thread between the towers",
+		"world": 3,
+		"name": "COSMIC VOID",
+		"subtitle": "Drift across the nebula",
 		"scene": "res://levels/world_1/level_03.tscn",
 		"difficulty": "EASY",
 		"speed": 225.0,
@@ -46,9 +46,9 @@ const LEVELS := [
 	},
 	{
 		"num": 4,
-		"world": 1,
-		"name": "SPARK RIDGE",
-		"subtitle": "Mind the energy spikes",
+		"world": 4,
+		"name": "INFERNO CORE",
+		"subtitle": "Mind the magma spikes",
 		"scene": "res://levels/world_1/level_04.tscn",
 		"difficulty": "MEDIUM",
 		"speed": 230.0,
@@ -58,9 +58,9 @@ const LEVELS := [
 	},
 	{
 		"num": 5,
-		"world": 1,
-		"name": "TIGHT CORRIDOR",
-		"subtitle": "Steady hands win",
+		"world": 5,
+		"name": "FROZEN REALM",
+		"subtitle": "Thread the crystal ducts",
 		"scene": "res://levels/world_1/level_05.tscn",
 		"difficulty": "MEDIUM",
 		"speed": 232.0,
@@ -70,9 +70,9 @@ const LEVELS := [
 	},
 	{
 		"num": 6,
-		"world": 1,
-		"name": "PULSE GATES",
-		"subtitle": "Time the laser beams",
+		"world": 6,
+		"name": "GOLDEN TEMPLE",
+		"subtitle": "Time the solar beams",
 		"scene": "res://levels/world_1/level_06.tscn",
 		"difficulty": "MEDIUM",
 		"speed": 236.0,
@@ -82,9 +82,9 @@ const LEVELS := [
 	},
 	{
 		"num": 7,
-		"world": 1,
-		"name": "SHIFTING DECK",
-		"subtitle": "Read the moving walls",
+		"world": 7,
+		"name": "TOXIC LAB",
+		"subtitle": "Read the blast doors",
 		"scene": "res://levels/world_1/level_07.tscn",
 		"difficulty": "HARD",
 		"speed": 240.0,
@@ -94,9 +94,9 @@ const LEVELS := [
 	},
 	{
 		"num": 8,
-		"world": 1,
-		"name": "ARC REACTOR",
-		"subtitle": "Dodge the spinning arcs",
+		"world": 8,
+		"name": "AQUA DIMENSION",
+		"subtitle": "Dodge the trench turbines",
 		"scene": "res://levels/world_1/level_08.tscn",
 		"difficulty": "HARD",
 		"speed": 244.0,
@@ -106,9 +106,9 @@ const LEVELS := [
 	},
 	{
 		"num": 9,
-		"world": 1,
-		"name": "HYPERLINE",
-		"subtitle": "Precision at full pulse",
+		"world": 9,
+		"name": "GLITCH WORLD",
+		"subtitle": "Precision in cyberspace",
 		"scene": "res://levels/world_1/level_09.tscn",
 		"difficulty": "EXPERT",
 		"speed": 250.0,
@@ -118,8 +118,8 @@ const LEVELS := [
 	},
 	{
 		"num": 10,
-		"world": 1,
-		"name": "NEON CORE",
+		"world": 10,
+		"name": "FINAL SINGULARITY",
 		"subtitle": "Master the flip",
 		"scene": "res://levels/world_1/level_10.tscn",
 		"difficulty": "FINAL",
@@ -138,7 +138,7 @@ func get_level_info(level_num: int) -> Dictionary:
 	return LEVELS[idx]
 
 func get_world_name(world_id: int) -> String:
-	return str(WORLD_NAMES.get(world_id, "UNKNOWN"))
+	return str(WorldThemes.get_theme(world_id).get("title", "NEON CITY"))
 
 func has_next_level(level_num: int) -> bool:
 	return level_num < LEVELS.size()

@@ -14,6 +14,7 @@ var level_length: float = 4900.0
 var portal_position: Vector2 = Vector2(4900.0, 496.0)
 var _time: float = 0.0
 var _signs: Array = []
+var _theme: Dictionary = {}
 
 const SPIKES_SCENE := preload("res://obstacles/spikes.tscn")
 const LASER_SCENE := preload("res://obstacles/laser.tscn")
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_build_level()
 
 func _build_level() -> void:
+	_theme = WorldThemes.get_theme(level_number)
 	var layout := World1Layouts.build_level(level_number)
 	level_length = float(layout["length"])
 	var py := float(layout["portal_y"])
@@ -41,6 +43,9 @@ func _build_level() -> void:
 	obs_root.name = "Obstacles"
 	add_child(obs_root)
 
+	var p_col: Color = _theme["primary"]
+	var s_col: Color = _theme["secondary"]
+	var alt_flip := false
 	for item in layout["obstacles"]:
 		var t := str(item["type"])
 		match t:
@@ -48,27 +53,33 @@ func _build_level() -> void:
 				var b: EnergyBlock = BLOCK_SCENE.instantiate()
 				b.position = Vector2(float(item["x"]), float(item["y"]))
 				obs_root.add_child(b)
-				b.configure(Vector2(float(item["w"]), float(item["h"])), item.get("col", Color("#00e5ff")))
+				b.configure(Vector2(float(item["w"]), float(item["h"])), p_col if not alt_flip else s_col)
+				b.apply_theme(_theme)
+				alt_flip = not alt_flip
 			"spike":
 				var s: EnergySpikes = SPIKES_SCENE.instantiate()
 				s.position = Vector2(float(item["x"]), float(item["y"]))
 				obs_root.add_child(s)
 				s.configure(int(item["count"]), bool(item["up"]), float(item["w"]), float(item["h"]))
+				s.apply_theme(_theme)
 			"laser":
 				var l: LaserGate = LASER_SCENE.instantiate()
 				l.position = Vector2(float(item["x"]), float(item["y"]))
 				obs_root.add_child(l)
 				l.configure(float(item["h"]), float(item["off"]), float(item["warn"]), float(item["on"]), float(item["phase"]))
+				l.apply_theme(_theme)
 			"mwall":
 				var m: MovingWall = MWALL_SCENE.instantiate()
 				m.position = Vector2(float(item["x"]), float(item["y"]))
 				obs_root.add_child(m)
 				m.configure(Vector2(float(item["w"]), float(item["h"])), Vector2(0.0, float(item["dy"])), float(item["speed"]), float(item["phase"]))
+				m.apply_theme(_theme)
 			"rot":
 				var r: RotatingTrap = ROT_SCENE.instantiate()
 				r.position = Vector2(float(item["x"]), float(item["y"]))
 				obs_root.add_child(r)
 				r.configure(float(item["len"]), int(item["count"]), float(item["speed"]), float(item["phase"]))
+				r.apply_theme(_theme)
 
 	# Stars container
 	var col_root := Node2D.new()
@@ -120,6 +131,7 @@ func _build_level() -> void:
 	portal.position = portal_position
 	portal.is_finale = bool(layout.get("is_finale", false))
 	add_child(portal)
+	portal.apply_theme(_theme)
 	portal.portal_entered.connect(func(pos: Vector2): portal_reached.emit(pos))
 
 func _process(delta: float) -> void:
@@ -127,37 +139,43 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if _theme.is_empty():
+		_theme = WorldThemes.get_theme(level_number)
 	var x_start := -320.0
 	var x_end := level_length + 600.0
 	var top := GameManager.PLAYFIELD_TOP
 	var bot := GameManager.PLAYFIELD_BOTTOM
+	var p_col: Color = _theme["primary"]
+	var s_col: Color = _theme["secondary"]
+	var rail_bg: Color = _theme["rail_bg"]
+	var rail_trim: Color = _theme["rail_trim"]
 
 	# Ceiling & Floor solid metallic rails
-	draw_rect(Rect2(x_start, 0.0, x_end - x_start, top), Color("#070c22"))
-	draw_rect(Rect2(x_start, bot, x_end - x_start, 960.0 - bot), Color("#070c22"))
+	draw_rect(Rect2(x_start, 0.0, x_end - x_start, top), rail_bg)
+	draw_rect(Rect2(x_start, bot, x_end - x_start, 960.0 - bot), rail_bg)
 
-	# Subtle animated neon rail trim
+	# Subtle animated theme rail trim
 	var pulse := 0.8 + 0.2 * sin(_time * 3.5)
-	draw_rect(Rect2(x_start, top - 10.0, x_end - x_start, 10.0), Color("#111b40"))
-	draw_rect(Rect2(x_start, bot, x_end - x_start, 10.0), Color("#111b40"))
-	draw_line(Vector2(x_start, top), Vector2(x_end, top), Color(0.0, 0.88, 1.0, 0.22 * pulse), 10.0)
-	draw_line(Vector2(x_start, top), Vector2(x_end, top), Color("#00e5ff"), 2.6)
-	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color(0.65, 0.35, 1.0, 0.24 * pulse), 10.0)
-	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color("#a855f7"), 2.6)
+	draw_rect(Rect2(x_start, top - 10.0, x_end - x_start, 10.0), rail_trim)
+	draw_rect(Rect2(x_start, bot, x_end - x_start, 10.0), rail_trim)
+	draw_line(Vector2(x_start, top), Vector2(x_end, top), Color(p_col.r, p_col.g, p_col.b, 0.24 * pulse), 10.0)
+	draw_line(Vector2(x_start, top), Vector2(x_end, top), p_col, 2.6)
+	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color(s_col.r, s_col.g, s_col.b, 0.24 * pulse), 10.0)
+	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), s_col, 2.6)
 
 	# Repeating rail lights for clear sense of forward speed
 	var step := 140.0
 	var x := 0.0
 	while x < x_end:
-		draw_rect(Rect2(x, bot + 14.0, 48.0, 4.0), Color(0.0, 0.88, 1.0, 0.25))
-		draw_rect(Rect2(x + 70.0, top - 16.0, 36.0, 3.0), Color(0.65, 0.35, 1.0, 0.22))
-		# Subtle 1000px sector tick
+		draw_rect(Rect2(x, bot + 14.0, 48.0, 4.0), Color(p_col.r, p_col.g, p_col.b, 0.28))
+		draw_rect(Rect2(x + 70.0, top - 16.0, 36.0, 3.0), Color(s_col.r, s_col.g, s_col.b, 0.24))
+		# Subtle sector tick
 		if fmod(x, 980.0) < 1.0 and x > 100.0 and x < level_length - 200.0:
-			draw_line(Vector2(x, top + 2.0), Vector2(x, top + 16.0), Color(0.0, 0.9, 1.0, 0.35), 2.0)
-			draw_line(Vector2(x, bot - 16.0), Vector2(x, bot - 2.0), Color(0.65, 0.35, 1.0, 0.35), 2.0)
+			draw_line(Vector2(x, top + 2.0), Vector2(x, top + 16.0), Color(p_col.r, p_col.g, p_col.b, 0.38), 2.0)
+			draw_line(Vector2(x, bot - 16.0), Vector2(x, bot - 2.0), Color(s_col.r, s_col.g, s_col.b, 0.38), 2.0)
 		x += step
 
 	# Start launch pad marker behind spawn
-	draw_line(Vector2(150.0, top + 22.0), Vector2(150.0, bot - 22.0), Color(0.0, 0.9, 1.0, 0.14), 2.0)
-	draw_circle(Vector2(150.0, 496.0), 34.0, Color(0.0, 0.9, 1.0, 0.06))
-	draw_arc(Vector2(150.0, 496.0), 34.0, 0.0, TAU, 32, Color(0.0, 0.9, 1.0, 0.22), 1.6, true)
+	draw_line(Vector2(150.0, top + 22.0), Vector2(150.0, bot - 22.0), Color(p_col.r, p_col.g, p_col.b, 0.16), 2.0)
+	draw_circle(Vector2(150.0, 496.0), 34.0, Color(p_col.r, p_col.g, p_col.b, 0.07))
+	draw_arc(Vector2(150.0, 496.0), 34.0, 0.0, TAU, 32, Color(p_col.r, p_col.g, p_col.b, 0.26), 1.6, true)
