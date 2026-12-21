@@ -92,8 +92,8 @@ func _build_ui() -> void:
 	stage.add_child(holder)
 
 	_preview_robot = RobotVisual.new()
-	_preview_robot.scale = Vector2(2.05, 2.05)
-	_preview_robot.position = Vector2(0, 14)
+	_preview_robot.scale = Vector2(1.9, 1.9)
+	_preview_robot.position = Vector2(0, 0)
 	_preview_robot.set_state(RobotVisual.AnimState.IDLE)
 	holder.add_child(_preview_robot)
 

@@ -18,6 +18,10 @@ func _wait_frames(n: int = 2) -> void:
 	for _i in range(n):
 		await get_tree().process_frame
 
+func _wait_physics(n: int) -> void:
+	for _i in range(n):
+		await get_tree().physics_frame
+
 func _ready() -> void:
 	print("=== GRAVITY FLIP FULL QA SUITE (20 CHECKS) ===")
 	await _wait_frames(2)
@@ -102,12 +106,14 @@ func _ready() -> void:
 	player.position = Vector2(180.0, 500.0)
 	var y0 := player.global_position.y
 	player.set_touch_held(false)
-	await _wait_frames(16)
+	await _wait_physics(24) # 0.4s falling
 	var y_fall := player.global_position.y
+	var vy_fall := player.velocity.y
 	player.set_touch_held(true)
-	await _wait_frames(22)
+	await _wait_physics(36) # 0.6s thrusting upward
 	var y_rise := player.global_position.y
-	_check(y_fall > y0 + 20.0 and y_rise < y_fall - 20.0, "5-6. Player physics: release falls (dy=%+.1f) & hold rises (dy=%+.1f)" % [y_fall - y0, y_rise - y_fall])
+	var vy_rise := player.velocity.y
+	_check(y_fall > y0 + 25.0 and vy_fall > 100.0 and y_rise < y_fall - 25.0 and vy_rise < -100.0, "5-6. Player physics: release falls (dy=%+.1f vy=%+.0f) & hold rises (dy=%+.1f vy=%+.0f)" % [y_fall - y0, vy_fall, y_rise - y_fall, vy_rise])
 	_check(player.velocity.y >= player.max_up_speed - 0.1 and player.velocity.y <= player.max_down_speed + 0.1, "6b. Player vertical velocity properly clamped")
 
 	# 18-19. Pause/resume clears thrust & Restart keeps clean state
