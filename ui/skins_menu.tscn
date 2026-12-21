@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://gf_skins_menu_scene"]
+
+[ext_resource type="Script" path="res://ui/skins_menu.gd" id="1_skins"]
+
+[node name="SkinsMenu" type="CanvasLayer"]
+script = ExtResource("1_skins")

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070a24"/>
+      <stop offset="55%" stop-color="#111640"/>
+      <stop offset="100%" stop-color="#22104a"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="48%" r="45%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.35"/>
+      <stop offset="60%" stop-color="#7c4dff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#070a24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eef7ff"/>
+      <stop offset="52%" stop-color="#b8d0e8"/>
+      <stop offset="100%" stop-color="#6c85a8"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1b3a"/>
+      <stop offset="100%" stop-color="#060c20"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="35%" stop-color="#00e5ff"/>
+      <stop offset="100%" stop-color="#7c4dff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <circle cx="256" cy="245" r="215" fill="url(#halo)"/>
+  <rect x="26" y="26" width="460" height="460" rx="88" fill="none" stroke="#00e5ff" stroke-opacity="0.35" stroke-width="6"/>
+  <!-- Thruster plume -->
+  <path d="M222 365 L256 462 L290 365 Z" fill="url(#flame)"/>
+  <path d="M236 365 L256 424 L276 365 Z" fill="#b8fbff" opacity="0.85"/>
+  <!-- Side jet pods -->
+  <rect x="116" y="220" width="42" height="92" rx="18" fill="#5e7699" stroke="#182442" stroke-width="8"/>
+  <rect x="354" y="220" width="42" height="92" rx="18" fill="#5e7699" stroke="#182442" stroke-width="8"/>
+  <rect x="128" y="240" width="12" height="50" rx="6" fill="#00e5ff"/>
+  <rect x="372" y="240" width="12" height="50" rx="6" fill="#00e5ff"/>
+  <!-- Antenna -->
+  <line x1="256" y1="96" x2="256" y2="146" stroke="#c8dcf2" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="256" cy="92" r="20" fill="#00e5ff"/>
+  <circle cx="250" cy="86" r="7" fill="#ffffff" opacity="0.9"/>
+  <!-- Robot Body -->
+  <rect x="148" y="140" width="216" height="206" rx="74" fill="url(#body)" stroke="#182442" stroke-width="10"/>
+  <!-- Top highlight -->
+  <path d="M202 162 Q256 146 310 162" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="10" stroke-linecap="round"/>
+  <!-- Visor -->
+  <rect x="176" y="182" width="160" height="92" rx="40" fill="url(#visor)" stroke="#23487d" stroke-width="6"/>
+  <!-- Eyes -->
+  <ellipse cx="222" cy="228" rx="22" ry="26" fill="#00e5ff"/>
+  <ellipse cx="290" cy="228" rx="22" ry="26" fill="#00e5ff"/>
+  <circle cx="215" cy="218" r="8" fill="#e8ffff"/>
+  <circle cx="283" cy="218" r="8" fill="#e8ffff"/>
+  <!-- Chest energy core -->
+  <circle cx="256" cy="306" r="22" fill="#182442" stroke="#4f6d99" stroke-width="5"/>
+  <circle cx="256" cy="306" r="13" fill="#b366ff"/>
+  <circle cx="252" cy="302" r="5" fill="#f3e5ff"/>
+  <!-- Thruster nozzle -->
+  <path d="M214 342 L298 342 L286 368 L226 368 Z" fill="#3a4c6e" stroke="#182442" stroke-width="7"/>
+</svg>

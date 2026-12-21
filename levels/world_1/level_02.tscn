@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://gf_w1_level_02"]
+
+[ext_resource type="Script" path="res://levels/world_1/base_level.gd" id="1_base"]
+
+[node name="Level02" type="Node2D"]
+script = ExtResource("1_base")
+level_number = 2

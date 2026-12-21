@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3 uid="uid://gf_moving_wall_scene"]
+
+[ext_resource type="Script" path="res://obstacles/moving_wall.gd" id="1_mwall"]
+
+[node name="MovingWall" type="AnimatableBody2D"]
+collision_layer = 1
+collision_mask = 2
+script = ExtResource("1_mwall")

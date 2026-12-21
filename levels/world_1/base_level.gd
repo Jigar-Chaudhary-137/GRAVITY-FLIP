@@ -1,0 +1,163 @@
+class_name BaseLevel
+extends Node2D
+
+## Base scene controller for all World 01: NEON CITY levels.
+## Spawns handcrafted obstacles, stars, coins, exit portal, and sleek glowing corridor rails.
+
+signal star_collected(star_index: int)
+signal coin_collected(amount: int)
+signal portal_reached(portal_center: Vector2)
+
+@export var level_number: int = 1
+
+var level_length: float = 4900.0
+var portal_position: Vector2 = Vector2(4900.0, 496.0)
+var _time: float = 0.0
+var _signs: Array = []
+
+const SPIKES_SCENE := preload("res://obstacles/spikes.tscn")
+const LASER_SCENE := preload("res://obstacles/laser.tscn")
+const MWALL_SCENE := preload("res://obstacles/moving_wall.tscn")
+const ROT_SCENE := preload("res://obstacles/rotating_trap.tscn")
+const BLOCK_SCENE := preload("res://obstacles/energy_block.tscn")
+const PORTAL_SCENE := preload("res://obstacles/exit_portal.tscn")
+const STAR_SCENE := preload("res://collectibles/star.tscn")
+const COIN_SCENE := preload("res://collectibles/coin.tscn")
+
+func _ready() -> void:
+	_build_level()
+
+func _build_level() -> void:
+	var layout := World1Layouts.build_level(level_number)
+	level_length = float(layout["length"])
+	var py := float(layout["portal_y"])
+	portal_position = Vector2(level_length, py)
+	_signs = layout.get("signs", [])
+
+	var owned_stars := SaveManager.get_level_collected_stars(level_number)
+
+	# Obstacles container
+	var obs_root := Node2D.new()
+	obs_root.name = "Obstacles"
+	add_child(obs_root)
+
+	for item in layout["obstacles"]:
+		var t := str(item["type"])
+		match t:
+			"block":
+				var b: EnergyBlock = BLOCK_SCENE.instantiate()
+				b.position = Vector2(float(item["x"]), float(item["y"]))
+				obs_root.add_child(b)
+				b.configure(Vector2(float(item["w"]), float(item["h"])), item.get("col", Color("#00e5ff")))
+			"spike":
+				var s: EnergySpikes = SPIKES_SCENE.instantiate()
+				s.position = Vector2(float(item["x"]), float(item["y"]))
+				obs_root.add_child(s)
+				s.configure(int(item["count"]), bool(item["up"]), float(item["w"]), float(item["h"]))
+			"laser":
+				var l: LaserGate = LASER_SCENE.instantiate()
+				l.position = Vector2(float(item["x"]), float(item["y"]))
+				obs_root.add_child(l)
+				l.configure(float(item["h"]), float(item["off"]), float(item["warn"]), float(item["on"]), float(item["phase"]))
+			"mwall":
+				var m: MovingWall = MWALL_SCENE.instantiate()
+				m.position = Vector2(float(item["x"]), float(item["y"]))
+				obs_root.add_child(m)
+				m.configure(Vector2(float(item["w"]), float(item["h"])), Vector2(0.0, float(item["dy"])), float(item["speed"]), float(item["phase"]))
+			"rot":
+				var r: RotatingTrap = ROT_SCENE.instantiate()
+				r.position = Vector2(float(item["x"]), float(item["y"]))
+				obs_root.add_child(r)
+				r.configure(float(item["len"]), int(item["count"]), float(item["speed"]), float(item["phase"]))
+
+	# Stars container
+	var col_root := Node2D.new()
+	col_root.name = "Collectibles"
+	add_child(col_root)
+
+	for st in layout["stars"]:
+		var idx := int(st["idx"])
+		var star: CollectibleStar = STAR_SCENE.instantiate()
+		star.position = Vector2(float(st["x"]), float(st["y"]))
+		star.star_index = idx
+		star.already_owned = (idx < owned_stars.size() and bool(owned_stars[idx]))
+		col_root.add_child(star)
+		star.collected.connect(func(i: int): star_collected.emit(i))
+
+	# Coins
+	for c_pos in layout["coins"]:
+		var coin: CollectibleCoin = COIN_SCENE.instantiate()
+		coin.position = c_pos
+		col_root.add_child(coin)
+		coin.collected.connect(func(val: int): coin_collected.emit(val))
+
+	# In-world diegetic hint badges (Level 01 first-time experience)
+	for s_info in _signs:
+		var badge := PanelContainer.new()
+		badge.position = Vector2(float(s_info["x"]), float(s_info["y"]))
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = Color(0.04, 0.09, 0.24, 0.72)
+		bs.border_color = Color(0.0, 0.88, 1.0, 0.45)
+		bs.set_border_width_all(2)
+		bs.set_corner_radius_all(18)
+		bs.content_margin_left = 16
+		bs.content_margin_right = 16
+		bs.content_margin_top = 8
+		bs.content_margin_bottom = 8
+		badge.add_theme_stylebox_override("panel", bs)
+		add_child(badge)
+
+		var lbl := Label.new()
+		var dir_i := int(s_info.get("dir", 0))
+		var arrow := "▲ " if dir_i < 0 else ("▼ " if dir_i > 0 else "")
+		lbl.text = arrow + str(s_info["text"])
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_color_override("font_color", Color(0.75, 0.96, 1.0, 0.92))
+		badge.add_child(lbl)
+
+	# Exit Portal
+	var portal: ExitPortal = PORTAL_SCENE.instantiate()
+	portal.position = portal_position
+	portal.is_finale = bool(layout.get("is_finale", false))
+	add_child(portal)
+	portal.portal_entered.connect(func(pos: Vector2): portal_reached.emit(pos))
+
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
+
+func _draw() -> void:
+	var x_start := -320.0
+	var x_end := level_length + 600.0
+	var top := GameManager.PLAYFIELD_TOP
+	var bot := GameManager.PLAYFIELD_BOTTOM
+
+	# Ceiling & Floor solid metallic rails
+	draw_rect(Rect2(x_start, 0.0, x_end - x_start, top), Color("#070c22"))
+	draw_rect(Rect2(x_start, bot, x_end - x_start, 960.0 - bot), Color("#070c22"))
+
+	# Subtle animated neon rail trim
+	var pulse := 0.8 + 0.2 * sin(_time * 3.5)
+	draw_rect(Rect2(x_start, top - 10.0, x_end - x_start, 10.0), Color("#111b40"))
+	draw_rect(Rect2(x_start, bot, x_end - x_start, 10.0), Color("#111b40"))
+	draw_line(Vector2(x_start, top), Vector2(x_end, top), Color(0.0, 0.88, 1.0, 0.22 * pulse), 10.0)
+	draw_line(Vector2(x_start, top), Vector2(x_end, top), Color("#00e5ff"), 2.6)
+	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color(0.65, 0.35, 1.0, 0.24 * pulse), 10.0)
+	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color("#a855f7"), 2.6)
+
+	# Repeating rail lights for clear sense of forward speed
+	var step := 140.0
+	var x := 0.0
+	while x < x_end:
+		draw_rect(Rect2(x, bot + 14.0, 48.0, 4.0), Color(0.0, 0.88, 1.0, 0.25))
+		draw_rect(Rect2(x + 70.0, top - 16.0, 36.0, 3.0), Color(0.65, 0.35, 1.0, 0.22))
+		# Subtle 1000px sector tick
+		if fmod(x, 980.0) < 1.0 and x > 100.0 and x < level_length - 200.0:
+			draw_line(Vector2(x, top + 2.0), Vector2(x, top + 16.0), Color(0.0, 0.9, 1.0, 0.35), 2.0)
+			draw_line(Vector2(x, bot - 16.0), Vector2(x, bot - 2.0), Color(0.65, 0.35, 1.0, 0.35), 2.0)
+		x += step
+
+	# Start launch pad marker behind spawn
+	draw_line(Vector2(150.0, top + 22.0), Vector2(150.0, bot - 22.0), Color(0.0, 0.9, 1.0, 0.14), 2.0)
+	draw_circle(Vector2(150.0, 496.0), 34.0, Color(0.0, 0.9, 1.0, 0.06))
+	draw_arc(Vector2(150.0, 496.0), 34.0, 0.0, TAU, 32, Color(0.0, 0.9, 1.0, 0.22), 1.6, true)

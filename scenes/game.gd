@@ -1,0 +1,244 @@
+extends Node2D
+
+## Main gameplay scene controller for GRAVITY FLIP.
+## Loads the active handcrafted level, syncs parallax background and camera,
+## handles unified mobile touch + Windows keyboard/mouse input, tracks collectibles & timing,
+## persists progress, and drives HUD / Pause / Game Over / Level Complete overlays.
+
+const PLAYER_SCENE := preload("res://player/player.tscn")
+const HUD_SCENE := preload("res://ui/hud.tscn")
+const PAUSE_SCENE := preload("res://ui/pause_menu.tscn")
+const COMPLETE_SCENE := preload("res://ui/level_complete.tscn")
+const GAMEOVER_SCENE := preload("res://ui/game_over.tscn")
+
+var _level_info: Dictionary
+var _level: BaseLevel
+var _player: PlayerController
+var _camera: Camera2D
+var _bg: NeonBackground
+var _hud: GameHUD
+var _pause_menu: PauseMenu
+var _complete_menu: LevelCompleteMenu
+var _gameover_menu: GameOverMenu
+
+var _run_time: float = 0.0
+var _run_coins: int = 0
+var _run_stars: Array[bool] = [false, false, false]
+var _is_running: bool = false
+var _is_ended: bool = false
+var _shake_amount: float = 0.0
+var _active_pointers: Dictionary = {}
+
+func _ready() -> void:
+	_level_info = LevelManager.get_level_info(GameManager.current_level)
+	_build_scene()
+	_start_gameplay()
+
+func _build_scene() -> void:
+	# Fixed CanvasLayer behind world holding parallax Neon City background
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = -10
+	add_child(bg_layer)
+	_bg = NeonBackground.new()
+	_bg.use_manual_scroll = true
+	bg_layer.add_child(_bg)
+
+	# Load the handcrafted level scene
+	var level_path := str(_level_info["scene"])
+	var packed := load(level_path) as PackedScene
+	_level = packed.instantiate() as BaseLevel
+	add_child(_level)
+	_level.star_collected.connect(_on_star_collected)
+	_level.coin_collected.connect(_on_coin_collected)
+	_level.portal_reached.connect(_on_portal_reached)
+
+	# Spawn player robot at start gate
+	_player = PLAYER_SCENE.instantiate() as PlayerController
+	_player.position = Vector2(150.0, 496.0)
+	add_child(_player)
+	_player.died.connect(_on_player_died)
+
+	# Forward-looking smooth Camera2D keeping player at x=148 on 540px screen
+	_camera = Camera2D.new()
+	_camera.position = Vector2(270.0, 480.0)
+	_camera.enabled = true
+	add_child(_camera)
+
+	# UI Layers
+	_hud = HUD_SCENE.instantiate() as GameHUD
+	add_child(_hud)
+	_hud.setup_level(int(_level_info["num"]))
+	_hud.pause_pressed.connect(_toggle_pause)
+
+	_pause_menu = PAUSE_SCENE.instantiate() as PauseMenu
+	add_child(_pause_menu)
+	_pause_menu.resume_requested.connect(_resume_game)
+	_pause_menu.restart_requested.connect(func(): GameManager.restart_level())
+	_pause_menu.menu_requested.connect(func(): GameManager.go_to_main_menu())
+
+	_complete_menu = COMPLETE_SCENE.instantiate() as LevelCompleteMenu
+	add_child(_complete_menu)
+	_complete_menu.replay_requested.connect(func(): GameManager.restart_level())
+	_complete_menu.next_level_requested.connect(_on_next_level)
+	_complete_menu.menu_requested.connect(func(): GameManager.go_to_level_select())
+	_complete_menu.main_menu_requested.connect(func(): GameManager.go_to_main_menu())
+
+	_gameover_menu = GAMEOVER_SCENE.instantiate() as GameOverMenu
+	add_child(_gameover_menu)
+	_gameover_menu.retry_requested.connect(func(): GameManager.restart_level())
+	_gameover_menu.menu_requested.connect(func(): GameManager.go_to_main_menu())
+
+func _start_gameplay() -> void:
+	_run_time = 0.0
+	_run_coins = 0
+	_run_stars = [false, false, false]
+	_is_running = true
+	_is_ended = false
+	_active_pointers.clear()
+	_player.start_run(float(_level_info["speed"]))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if not _is_ended:
+			_toggle_pause()
+		return
+
+	if event.is_action_pressed("restart"):
+		if not get_tree().paused:
+			GameManager.restart_level()
+		return
+
+	# Unified touch & mouse hold-to-rise (ignore presses on Pause button UI area!)
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if not _hud.is_point_in_pause_button(event.position):
+				_active_pointers[event.index] = true
+		else:
+			_active_pointers.erase(event.index)
+		_player.set_touch_held(not _active_pointers.is_empty())
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_active_pointers.clear()
+		if _player != null:
+			_player.set_touch_held(false)
+		AudioManager.set_thrust_active(false)
+		if _is_running and not _is_ended and not get_tree().paused:
+			_toggle_pause()
+
+func _process(delta: float) -> void:
+	if _player == null or _level == null:
+		return
+
+	# Track camera ahead of player so upcoming hazards always have generous sightline
+	var target_x := _player.global_position.x + 122.0
+	_camera.position.x = lerpf(_camera.position.x, target_x, clampf(delta * 10.0, 0.0, 1.0))
+	_camera.position.y = 480.0
+
+	if _shake_amount > 0.2:
+		_camera.offset = Vector2(randf_range(-_shake_amount, _shake_amount), randf_range(-_shake_amount, _shake_amount))
+		_shake_amount = lerpf(_shake_amount, 0.0, clampf(delta * 11.0, 0.0, 1.0))
+	else:
+		_camera.offset = Vector2.ZERO
+		_shake_amount = 0.0
+
+	_bg.manual_scroll_x = maxf(0.0, _camera.position.x - 270.0)
+
+	if _is_running and not _is_ended:
+		_run_time += delta
+		var progress := (_player.global_position.x - 150.0) / maxf(1.0, _level.level_length - 150.0)
+		_hud.set_progress(progress)
+
+func _on_star_collected(star_index: int) -> void:
+	if star_index >= 0 and star_index < 3 and not _run_stars[star_index]:
+		_run_stars[star_index] = true
+		_hud.set_star_collected(star_index)
+
+func _on_coin_collected(amount: int) -> void:
+	_run_coins += amount
+	_hud.set_coins(_run_coins)
+
+func _on_player_died() -> void:
+	if _is_ended:
+		return
+	_is_ended = true
+	_is_running = false
+	_active_pointers.clear()
+	_player.set_touch_held(false)
+	_shake_amount = 11.0
+
+	# Still bank any coins collected during the attempt!
+	if _run_coins > 0:
+		SaveManager.add_coins(_run_coins)
+
+	var progress := clampf((_player.global_position.x - 150.0) / maxf(1.0, _level.level_length - 150.0), 0.0, 0.99)
+	await get_tree().create_timer(0.42).timeout
+	_gameover_menu.show_failure(progress)
+
+func _on_portal_reached(_portal_pos: Vector2) -> void:
+	if _is_ended:
+		return
+	_is_ended = true
+	_is_running = false
+	_active_pointers.clear()
+	_player.set_touch_held(false)
+	_hud.set_progress(1.0)
+
+	var stars_count := 0
+	for s in _run_stars:
+		if s:
+			stars_count += 1
+
+	var par_time := float(_level_info["par_time"])
+	var criteria := [
+		true,                     # Star 1: Complete the level
+		stars_count == 3,         # Star 2: Collect all 3 Energy Stars
+		_run_time <= par_time,    # Star 3: Beat target completion time
+	]
+
+	var level_num := int(_level_info["num"])
+	var first_clear := not SaveManager.is_level_completed(level_num)
+	var bonus := int(_level_info["bonus_coins"]) if first_clear else 5
+	var total_earned := _run_coins + bonus
+
+	var result := SaveManager.record_level_completion(level_num, _run_time, _run_stars, criteria, total_earned)
+
+	# Celebratory gentle zoom pulse
+	var ztw := create_tween()
+	ztw.tween_property(_camera, "zoom", Vector2(1.06, 1.06), 0.35).set_ease(Tween.EASE_OUT)
+
+	await get_tree().create_timer(0.55).timeout
+	_complete_menu.show_results(
+		_level_info,
+		_run_time,
+		stars_count,
+		criteria,
+		total_earned,
+		bonus,
+		bool(result["is_new_best"]),
+		LevelManager.has_next_level(level_num)
+	)
+
+func _toggle_pause() -> void:
+	if get_tree().paused:
+		_resume_game()
+	else:
+		_active_pointers.clear()
+		_player.set_touch_held(false)
+		AudioManager.set_thrust_active(false)
+		get_tree().paused = true
+		_pause_menu.open_menu()
+
+func _resume_game() -> void:
+	_active_pointers.clear()
+	if _player != null:
+		_player.set_touch_held(false)
+	_pause_menu.hide()
+	get_tree().paused = false
+
+func _on_next_level() -> void:
+	var num := int(_level_info["num"])
+	if LevelManager.has_next_level(num):
+		GameManager.start_level(num + 1)
+	else:
+		GameManager.go_to_main_menu()
