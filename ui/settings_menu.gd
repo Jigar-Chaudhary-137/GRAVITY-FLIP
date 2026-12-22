@@ -144,6 +144,15 @@ func _build_ui() -> void:
 	)
 	v.add_child(close_btn)
 
+	if not OS.has_feature("mobile"):
+		var quit_btn := Button.new()
+		quit_btn.text = "EXIT GAME"
+		quit_btn.custom_minimum_size = Vector2(0, 34)
+		quit_btn.add_theme_font_size_override("font_size", 12)
+		UITheme.apply_secondary_button(quit_btn, Color("#ff4d79"))
+		quit_btn.pressed.connect(func(): get_tree().quit(0))
+		v.add_child(quit_btn)
+
 	_refresh()
 
 func _make_toggle_row(parent: VBoxContainer, label_text: String, cb: Callable) -> Button:

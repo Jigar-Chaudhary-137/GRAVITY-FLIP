@@ -1,8 +1,20 @@
 extends Control
 
-## Commercial-grade Main Menu for GRAVITY FLIP 3.0 (Next BuildX).
-## Clean neon midnight layout: Logo + coin/settings bar, large animated equipped-skin
-## mascot stage, hero PLAY button, 2-column primary grid, and compact secondary footer.
+## Professional Android Gaming Dashboard for GRAVITY FLIP (Next BuildX).
+## Built purely with responsive Godot containers, anchors, and DisplayServer safe-area
+## handling so it scales cleanly across 360x780, 360x800, 393x873, 412x915, and 540x960.
+## Palette: #070D1B bg | #101A30 secondary | #111D35 card | #00BCEB cyan | #263B5D border.
+
+const BG_DARK := Color("#070D1B")
+const BG_SEC := Color("#101A30")
+const CARD_BG := Color("#111D35")
+const CARD_HOVER := Color("#162544")
+const CYAN := Color("#00BCEB")
+const TEXT_PRI := Color("#F4F7FC")
+const TEXT_SEC := Color("#9BAAC3")
+const BORDER := Color("#263B5D")
+const SUCCESS := Color("#22C55E")
+const GOLD := Color("#E5B84B")
 
 const SKINS_SCENE := preload("res://ui/skins_menu.tscn")
 const SETTINGS_SCENE := preload("res://ui/settings_menu.tscn")
@@ -12,8 +24,16 @@ const STATS_SCENE := preload("res://ui/stats_menu.tscn")
 const HOWTO_SCENE := preload("res://ui/how_to_play_menu.tscn")
 
 var _coin_lbl: Label
-var _star_lbl: Label
-var _robot: RobotVisual
+var _pilot_lvl_lbl: Label
+var _xp_fill: ColorRect
+var _avatar_robot: RobotVisual
+var _hero_robot: RobotVisual
+var _skin_tag_lbl: Label
+var _nav_sub_lbls: Dictionary = {}
+var _daily_title_lbl: Label
+var _daily_desc_lbl: Label
+var _daily_reward_lbl: Label
+var _daily_btn: Button
 var _skins_menu: SkinsMenu
 var _settings_menu: SettingsMenu
 var _daily_menu: DailyMenu
@@ -21,278 +41,387 @@ var _achievements_menu: AchievementsMenu
 var _stats_menu: StatsMenu
 var _howto_menu: HowToPlayMenu
 var _credits_layer: CanvasLayer
-var _daily_btn: Button
-var _daily_dot: ColorRect
-var _ach_btn: Button
+var _about_layer: CanvasLayer
 var _play_btn: Button
-var _skin_lbl: Label
-var _time: float = 0.0
+var _safe_margin: MarginContainer
 
 func _ready() -> void:
 	_build_ui()
-	_refresh_counters()
-	SaveManager.data_changed.connect(_refresh_counters)
+	_refresh_all()
+	SaveManager.data_changed.connect(_refresh_all)
+	get_viewport().size_changed.connect(_apply_safe_margins)
 
 func _build_ui() -> void:
-	var bg := NeonBackground.new()
-	bg.auto_scroll_speed = 54.0
-	add_child(bg)
+	# Clean midnight navy base + subtle lightweight hero ambience
+	var base_bg := ColorRect.new()
+	base_bg.color = BG_DARK
+	base_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(base_bg)
 
-	var grid_fx := _MenuGridFX.new()
-	grid_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	grid_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(grid_fx)
+	var subtle_bg := _SubtleBackdrop.new()
+	subtle_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	subtle_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(subtle_bg)
 
-	# Top Bar: Stars (left) + Coins + Settings icon (right)
-	var safe_y := UITheme.get_safe_top_offset() * 0.5
+	# Full-screen vertical layout: Scrollable dashboard body + pinned Bottom Nav
+	var root_vb := VBoxContainer.new()
+	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_vb.add_theme_constant_override("separation", 0)
+	add_child(root_vb)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	root_vb.add_child(scroll)
+
+	_safe_margin = MarginContainer.new()
+	_safe_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_safe_margin)
+	_apply_safe_margins()
+
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 14)
+	_safe_margin.add_child(content)
+
+	# ------------------------------------------------------------------
+	# A. TOP PROFILE & RESOURCE BAR
+	# ------------------------------------------------------------------
 	var top_bar := HBoxContainer.new()
-	top_bar.position = Vector2(20, 22 + safe_y)
-	top_bar.size = Vector2(500, 44)
 	top_bar.add_theme_constant_override("separation", 8)
-	add_child(top_bar)
+	content.add_child(top_bar)
 
-	var star_pill := _make_status_pill(Color(0.0, 0.90, 1.0, 0.45))
-	top_bar.add_child(star_pill)
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 5)
-	star_pill.add_child(srow)
-	var si := StarIcon.new()
-	si.custom_minimum_size = Vector2(20, 20)
-	si.filled = true
-	srow.add_child(si)
-	_star_lbl = Label.new()
-	_star_lbl.text = "0/600"
-	_star_lbl.add_theme_font_size_override("font_size", 14)
-	_star_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
-	srow.add_child(_star_lbl)
+	# Left: Profile pill (avatar + name + real level + XP bar)
+	var prof_card := PanelContainer.new()
+	prof_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var prof_st := _make_card_style(CARD_BG, BORDER, 14, 1)
+	prof_st.content_margin_left = 10
+	prof_st.content_margin_right = 12
+	prof_st.content_margin_top = 8
+	prof_st.content_margin_bottom = 8
+	prof_card.add_theme_stylebox_override("panel", prof_st)
+	top_bar.add_child(prof_card)
 
-	var flex := Control.new()
-	flex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(flex)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 10)
+	prof_card.add_child(prow)
 
-	var coin_pill := _make_status_pill(Color(1.0, 0.82, 0.30, 0.55))
-	top_bar.add_child(coin_pill)
+	var avatar_box := Panel.new()
+	avatar_box.custom_minimum_size = Vector2(40, 40)
+	avatar_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar_box.clip_contents = true
+	var av_st := StyleBoxFlat.new()
+	av_st.bg_color = BG_SEC
+	av_st.border_color = CYAN
+	av_st.set_border_width_all(1)
+	av_st.set_corner_radius_all(20)
+	avatar_box.add_theme_stylebox_override("panel", av_st)
+	prow.add_child(avatar_box)
+
+	var av_center := Control.new()
+	av_center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	av_center.position = Vector2(0, -2)
+	avatar_box.add_child(av_center)
+
+	_avatar_robot = RobotVisual.new()
+	_avatar_robot.scale = Vector2(0.42, 0.42)
+	_avatar_robot.set_skin(SaveManager.get_selected_skin())
+	_avatar_robot.set_state(RobotVisual.AnimState.IDLE)
+	av_center.add_child(_avatar_robot)
+
+	var pinfo := VBoxContainer.new()
+	pinfo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pinfo.alignment = BoxContainer.ALIGNMENT_CENTER
+	pinfo.add_theme_constant_override("separation", 3)
+	prow.add_child(pinfo)
+
+	var p_top := HBoxContainer.new()
+	pinfo.add_child(p_top)
+
+	var p_name := Label.new()
+	p_name.text = "PILOT"
+	p_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_name.add_theme_font_size_override("font_size", 13)
+	p_name.add_theme_color_override("font_color", TEXT_PRI)
+	p_top.add_child(p_name)
+
+	_pilot_lvl_lbl = Label.new()
+	_pilot_lvl_lbl.text = "LVL 1"
+	_pilot_lvl_lbl.add_theme_font_size_override("font_size", 11)
+	_pilot_lvl_lbl.add_theme_color_override("font_color", CYAN)
+	p_top.add_child(_pilot_lvl_lbl)
+
+	var xp_track := ColorRect.new()
+	xp_track.custom_minimum_size = Vector2(0, 5)
+	xp_track.color = Color("#1B2A48")
+	pinfo.add_child(xp_track)
+
+	_xp_fill = ColorRect.new()
+	_xp_fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_xp_fill.anchor_right = 0.0
+	_xp_fill.color = CYAN
+	xp_track.add_child(_xp_fill)
+
+	# Right: Coins pill + Settings icon button
+	var coin_card := PanelContainer.new()
+	var c_st := _make_card_style(CARD_BG, BORDER, 14, 1)
+	c_st.content_margin_left = 10
+	c_st.content_margin_right = 12
+	c_st.content_margin_top = 8
+	c_st.content_margin_bottom = 8
+	coin_card.add_theme_stylebox_override("panel", c_st)
+	top_bar.add_child(coin_card)
+
 	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 5)
-	coin_pill.add_child(crow)
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	crow.add_theme_constant_override("separation", 6)
+	coin_card.add_child(crow)
+
 	var ci := CoinIcon.new()
 	ci.custom_minimum_size = Vector2(20, 20)
 	crow.add_child(ci)
+
 	_coin_lbl = Label.new()
 	_coin_lbl.text = "0"
-	_coin_lbl.add_theme_font_size_override("font_size", 15)
-	_coin_lbl.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
+	_coin_lbl.add_theme_font_size_override("font_size", 14)
+	_coin_lbl.add_theme_color_override("font_color", GOLD)
 	crow.add_child(_coin_lbl)
 
 	var gear_btn := Button.new()
-	gear_btn.text = "SET"
-	gear_btn.custom_minimum_size = Vector2(54, 42)
-	gear_btn.add_theme_font_size_override("font_size", 12)
-	UITheme.apply_icon_button(gear_btn, UITheme.CYAN)
+	gear_btn.custom_minimum_size = Vector2(50, 50)
+	_style_flat_button(gear_btn, CARD_BG, CARD_HOVER, BORDER, 14)
 	gear_btn.pressed.connect(func(): _settings_menu.open_menu())
 	top_bar.add_child(gear_btn)
 
-	# Brand Logo Header
-	var studio_lbl := Label.new()
-	studio_lbl.text = "NEXT BUILDX  •  EDITION 3.0"
-	studio_lbl.position = Vector2(0, 88 + safe_y)
-	studio_lbl.size = Vector2(540, 22)
-	studio_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	studio_lbl.add_theme_font_size_override("font_size", 12)
-	studio_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
-	add_child(studio_lbl)
+	var gear_cc := CenterContainer.new()
+	gear_cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gear_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear_btn.add_child(gear_cc)
+	gear_cc.add_child(DashboardIcon.create("gear", 22, TEXT_SEC, 2.0))
 
-	var title_top := Label.new()
-	title_top.text = "GRAVITY"
-	title_top.position = Vector2(0, 110 + safe_y)
-	title_top.size = Vector2(540, 68)
-	title_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_top.add_theme_font_size_override("font_size", 60)
-	title_top.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
-	add_child(title_top)
+	# ------------------------------------------------------------------
+	# B. BRANDING & HERO MASCOT SECTION
+	# ------------------------------------------------------------------
+	var hero_card := PanelContainer.new()
+	var h_st := _make_card_style(Color(0.06, 0.10, 0.19, 0.85), Color("#1E3152"), 20, 1)
+	h_st.content_margin_left = 18
+	h_st.content_margin_right = 18
+	h_st.content_margin_top = 18
+	h_st.content_margin_bottom = 16
+	hero_card.add_theme_stylebox_override("panel", h_st)
+	content.add_child(hero_card)
 
-	var title_bot := Label.new()
-	title_bot.text = "FLIP"
-	title_bot.position = Vector2(0, 166 + safe_y)
-	title_bot.size = Vector2(540, 72)
-	title_bot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_bot.add_theme_font_size_override("font_size", 62)
-	title_bot.add_theme_color_override("font_color", UITheme.CYAN)
-	add_child(title_bot)
+	var hvb := VBoxContainer.new()
+	hvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hvb.add_theme_constant_override("separation", 6)
+	hero_card.add_child(hvb)
+
+	var brand_lbl := Label.new()
+	brand_lbl.text = "NEXT BUILDX"
+	brand_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand_lbl.add_theme_font_size_override("font_size", 11)
+	brand_lbl.add_theme_color_override("font_color", CYAN)
+	hvb.add_child(brand_lbl)
+
+	var logo := Label.new()
+	logo.text = "GRAVITY FLIP"
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo.add_theme_font_size_override("font_size", 36)
+	logo.add_theme_color_override("font_color", TEXT_PRI)
+	hvb.add_child(logo)
 
 	var tagline := Label.new()
-	tagline.text = "CONTROL THE FALL. MASTER THE FLIP."
-	tagline.position = Vector2(0, 238 + safe_y)
-	tagline.size = Vector2(540, 24)
+	tagline.text = "Control the Fall, Master the Flip."
 	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tagline.add_theme_font_size_override("font_size", 12)
-	tagline.add_theme_color_override("font_color", Color("#b4cbf2"))
-	add_child(tagline)
+	tagline.add_theme_font_size_override("font_size", 13)
+	tagline.add_theme_color_override("font_color", TEXT_SEC)
+	hvb.add_child(tagline)
 
-	# Large Hero Mascot Showcase Stage
 	var stage := Control.new()
-	stage.position = Vector2(270, 366 + safe_y)
-	add_child(stage)
+	stage.custom_minimum_size = Vector2(0, 178)
+	hvb.add_child(stage)
 
-	var halo := _RobotHalo.new()
-	halo.position = Vector2(-106, -106)
-	halo.size = Vector2(212, 212)
-	stage.add_child(halo)
+	var stage_ring := _HeroStageRing.new()
+	stage_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(stage_ring)
 
-	_robot = RobotVisual.new()
-	_robot.scale = Vector2(2.45, 2.45)
-	_robot.set_skin(SaveManager.get_selected_skin())
-	_robot.set_state(RobotVisual.AnimState.IDLE)
-	stage.add_child(_robot)
+	var r_anchor := Control.new()
+	r_anchor.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	r_anchor.position = Vector2(0, -8)
+	stage.add_child(r_anchor)
 
-	_skin_lbl = Label.new()
-	_skin_lbl.position = Vector2(0, 456 + safe_y)
-	_skin_lbl.size = Vector2(540, 20)
-	_skin_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_skin_lbl.add_theme_font_size_override("font_size", 11)
-	_skin_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
-	add_child(_skin_lbl)
+	_hero_robot = RobotVisual.new()
+	_hero_robot.scale = Vector2(1.82, 1.82)
+	_hero_robot.set_skin(SaveManager.get_selected_skin())
+	_hero_robot.set_state(RobotVisual.AnimState.IDLE)
+	r_anchor.add_child(_hero_robot)
 
-	# Clean Primary Actions Block
-	var btn_box := VBoxContainer.new()
-	btn_box.position = Vector2(46, 488 + safe_y)
-	btn_box.size = Vector2(448, 360)
-	btn_box.add_theme_constant_override("separation", 11)
-	add_child(btn_box)
+	_skin_tag_lbl = Label.new()
+	_skin_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skin_tag_lbl.add_theme_font_size_override("font_size", 11)
+	_skin_tag_lbl.add_theme_color_override("font_color", TEXT_SEC)
+	hvb.add_child(_skin_tag_lbl)
 
+	# ------------------------------------------------------------------
+	# C. PRIMARY DOMINANT PLAY BUTTON
+	# ------------------------------------------------------------------
 	_play_btn = Button.new()
-	_play_btn.text = "PLAY"
-	_play_btn.custom_minimum_size = Vector2(0, 68)
-	_play_btn.add_theme_font_size_override("font_size", 28)
-	UITheme.apply_hero_play_button(_play_btn)
+	_play_btn.custom_minimum_size = Vector2(0, 64)
+	_play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var play_norm := StyleBoxFlat.new()
+	play_norm.bg_color = CYAN
+	play_norm.set_corner_radius_all(16)
+	play_norm.shadow_color = Color(0.0, 0.74, 0.92, 0.28)
+	play_norm.shadow_size = 10
+	play_norm.shadow_offset = Vector2(0, 4)
+	var play_hov := play_norm.duplicate() as StyleBoxFlat
+	play_hov.bg_color = Color("#1ACBF5")
+	var play_prs := play_norm.duplicate() as StyleBoxFlat
+	play_prs.bg_color = Color("#009BC2")
+	_play_btn.add_theme_stylebox_override("normal", play_norm)
+	_play_btn.add_theme_stylebox_override("hover", play_hov)
+	_play_btn.add_theme_stylebox_override("pressed", play_prs)
+	_play_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.attach_button_juice(_play_btn)
 	_play_btn.pressed.connect(func():
-		var target := int(SaveManager.data["unlocked_level"])
-		GameManager.start_level(target)
+		GameManager.start_level(int(SaveManager.data["unlocked_level"]))
 	)
-	btn_box.add_child(_play_btn)
+	content.add_child(_play_btn)
 
-	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 10)
-	btn_box.add_child(row1)
+	var play_cc := CenterContainer.new()
+	play_cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	play_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_play_btn.add_child(play_cc)
+	var play_row := HBoxContainer.new()
+	play_row.add_theme_constant_override("separation", 10)
+	play_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	play_cc.add_child(play_row)
+	play_row.add_child(DashboardIcon.create("play", 22, Color("#041321"), 2.2))
+	var play_lbl := Label.new()
+	play_lbl.text = "PLAY"
+	play_lbl.add_theme_font_size_override("font_size", 21)
+	play_lbl.add_theme_color_override("font_color", Color("#041321"))
+	play_row.add_child(play_lbl)
 
-	var worlds_btn := Button.new()
-	worlds_btn.text = "WORLD SELECT (20)"
-	worlds_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	worlds_btn.custom_minimum_size = Vector2(0, 50)
-	worlds_btn.add_theme_font_size_override("font_size", 14)
-	UITheme.apply_primary_button(worlds_btn, UITheme.PURPLE)
-	worlds_btn.pressed.connect(func(): GameManager.go_to_level_select())
-	row1.add_child(worlds_btn)
+	# ------------------------------------------------------------------
+	# D. CLEAN 2-COLUMN NAVIGATION GRID (6 UNIFORM DARK CARDS)
+	# ------------------------------------------------------------------
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	content.add_child(grid)
 
-	var skins_btn := Button.new()
-	skins_btn.text = "SKIN COLLECTION (50)"
-	skins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skins_btn.custom_minimum_size = Vector2(0, 50)
-	skins_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_primary_button(skins_btn, Color("#ec4899"))
-	skins_btn.pressed.connect(func(): _skins_menu.open_menu())
-	row1.add_child(skins_btn)
+	grid.add_child(_make_nav_card("howto", "book", "HOW TO PLAY", "Tutorial & demo", func(): _howto_menu.open_menu()))
+	grid.add_child(_make_nav_card("worlds", "globe", "WORLD SELECT", "20 Worlds", func(): GameManager.go_to_level_select()))
+	grid.add_child(_make_nav_card("skins", "skin", "SKIN COLLECTION", "1 / 50", func(): _skins_menu.open_menu()))
+	grid.add_child(_make_nav_card("ach", "trophy", "ACHIEVEMENTS", "0 / 18", func(): _achievements_menu.open_menu()))
+	grid.add_child(_make_nav_card("daily", "calendar", "DAILY CHALLENGE", "Today", func(): _daily_menu.open_menu()))
+	grid.add_child(_make_nav_card("stats", "chart", "STATISTICS", "0 / 200", func(): _stats_menu.open_menu()))
 
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 10)
-	btn_box.add_child(row2)
+	# ------------------------------------------------------------------
+	# E. DAILY CHALLENGE PROMO CARD
+	# ------------------------------------------------------------------
+	var promo := PanelContainer.new()
+	var pm_st := _make_card_style(BG_SEC, BORDER, 16, 1)
+	pm_st.content_margin_left = 14
+	pm_st.content_margin_right = 14
+	pm_st.content_margin_top = 12
+	pm_st.content_margin_bottom = 12
+	promo.add_theme_stylebox_override("panel", pm_st)
+	content.add_child(promo)
+
+	var pm_row := HBoxContainer.new()
+	pm_row.add_theme_constant_override("separation", 12)
+	promo.add_child(pm_row)
+
+	var gift_bg := Panel.new()
+	gift_bg.custom_minimum_size = Vector2(44, 44)
+	gift_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var g_st := StyleBoxFlat.new()
+	g_st.bg_color = Color(0.90, 0.72, 0.29, 0.14)
+	g_st.border_color = Color(0.90, 0.72, 0.29, 0.45)
+	g_st.set_border_width_all(1)
+	g_st.set_corner_radius_all(12)
+	gift_bg.add_theme_stylebox_override("panel", g_st)
+	pm_row.add_child(gift_bg)
+
+	var g_cc := CenterContainer.new()
+	g_cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gift_bg.add_child(g_cc)
+	g_cc.add_child(DashboardIcon.create("gift", 22, GOLD, 1.9))
+
+	var pm_text := VBoxContainer.new()
+	pm_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pm_text.alignment = BoxContainer.ALIGNMENT_CENTER
+	pm_text.add_theme_constant_override("separation", 2)
+	pm_row.add_child(pm_text)
+
+	_daily_title_lbl = Label.new()
+	_daily_title_lbl.text = "DAILY CHALLENGE"
+	_daily_title_lbl.add_theme_font_size_override("font_size", 13)
+	_daily_title_lbl.add_theme_color_override("font_color", TEXT_PRI)
+	pm_text.add_child(_daily_title_lbl)
+
+	_daily_desc_lbl = Label.new()
+	_daily_desc_lbl.text = "Complete today's challenge and earn rewards."
+	_daily_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_daily_desc_lbl.add_theme_font_size_override("font_size", 11)
+	_daily_desc_lbl.add_theme_color_override("font_color", TEXT_SEC)
+	pm_text.add_child(_daily_desc_lbl)
+
+	_daily_reward_lbl = Label.new()
+	_daily_reward_lbl.text = "+50 coins"
+	_daily_reward_lbl.add_theme_font_size_override("font_size", 10)
+	_daily_reward_lbl.add_theme_color_override("font_color", GOLD)
+	pm_text.add_child(_daily_reward_lbl)
 
 	_daily_btn = Button.new()
-	_daily_btn.text = "DAILY CHALLENGE"
-	_daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_daily_btn.custom_minimum_size = Vector2(0, 48)
-	_daily_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_secondary_button(_daily_btn, UITheme.GOLD_BRIGHT)
+	_daily_btn.text = "VIEW"
+	_daily_btn.custom_minimum_size = Vector2(72, 36)
+	_daily_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_daily_btn.add_theme_font_size_override("font_size", 12)
+	_style_flat_button(_daily_btn, CARD_HOVER, Color("#1E3156"), CYAN, 10)
+	_daily_btn.add_theme_color_override("font_color", CYAN)
+	UITheme.attach_button_juice(_daily_btn)
 	_daily_btn.pressed.connect(func(): _daily_menu.open_menu())
-	row2.add_child(_daily_btn)
+	pm_row.add_child(_daily_btn)
 
-	_daily_dot = ColorRect.new()
-	_daily_dot.color = UITheme.GOLD_BRIGHT
-	_daily_dot.size = Vector2(9, 9)
-	_daily_dot.position = Vector2(202, 7)
-	_daily_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_daily_dot.visible = false
-	_daily_btn.add_child(_daily_dot)
+	# ------------------------------------------------------------------
+	# F. PINNED BOTTOM NAVIGATION BAR (HOME / CREDITS / ABOUT)
+	# ------------------------------------------------------------------
+	var nav_bar := PanelContainer.new()
+	var nb_st := StyleBoxFlat.new()
+	nb_st.bg_color = Color("#091122")
+	nb_st.border_color = Color("#1E3152")
+	nb_st.border_width_top = 1
+	nb_st.content_margin_left = 18
+	nb_st.content_margin_right = 18
+	nb_st.content_margin_top = 8
+	nb_st.content_margin_bottom = int(maxf(10.0, UITheme.get_safe_bottom_offset() * 0.5))
+	nav_bar.add_theme_stylebox_override("panel", nb_st)
+	root_vb.add_child(nav_bar)
 
-	_ach_btn = Button.new()
-	_ach_btn.text = "ACHIEVEMENTS"
-	_ach_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ach_btn.custom_minimum_size = Vector2(0, 48)
-	_ach_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_secondary_button(_ach_btn, UITheme.CYAN)
-	_ach_btn.pressed.connect(func(): _achievements_menu.open_menu())
-	row2.add_child(_ach_btn)
+	var nb_row := HBoxContainer.new()
+	nb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	nb_row.add_theme_constant_override("separation", 12)
+	nav_bar.add_child(nb_row)
 
-	var row3 := HBoxContainer.new()
-	row3.add_theme_constant_override("separation", 10)
-	btn_box.add_child(row3)
+	nb_row.add_child(_make_bottom_nav_item("home", "HOME", true, func(): pass))
+	nb_row.add_child(_make_bottom_nav_item("users", "CREDITS", false, func(): _credits_layer.show()))
+	nb_row.add_child(_make_bottom_nav_item("info", "ABOUT", false, func(): _about_layer.show()))
 
-	var howto_btn := Button.new()
-	howto_btn.text = "HOW TO PLAY"
-	howto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	howto_btn.custom_minimum_size = Vector2(0, 46)
-	howto_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_secondary_button(howto_btn, Color("#2dd4bf"))
-	howto_btn.pressed.connect(func(): _howto_menu.open_menu())
-	row3.add_child(howto_btn)
-
-	var stats_btn := Button.new()
-	stats_btn.text = "STATISTICS"
-	stats_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats_btn.custom_minimum_size = Vector2(0, 46)
-	stats_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_secondary_button(stats_btn, Color("#c084fc"))
-	stats_btn.pressed.connect(func(): _stats_menu.open_menu())
-	row3.add_child(stats_btn)
-
-	# Secondary slim row: Settings / Credits / Exit
-	var sec_row := HBoxContainer.new()
-	sec_row.add_theme_constant_override("separation", 8)
-	btn_box.add_child(sec_row)
-
-	var s_btn := Button.new()
-	s_btn.text = "SETTINGS"
-	s_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s_btn.custom_minimum_size = Vector2(0, 40)
-	s_btn.add_theme_font_size_override("font_size", 12)
-	UITheme.apply_secondary_button(s_btn, Color("#8ea3cc"))
-	s_btn.pressed.connect(func(): _settings_menu.open_menu())
-	sec_row.add_child(s_btn)
-
-	var cred_btn := Button.new()
-	cred_btn.text = "CREDITS"
-	cred_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cred_btn.custom_minimum_size = Vector2(0, 40)
-	cred_btn.add_theme_font_size_override("font_size", 12)
-	UITheme.apply_secondary_button(cred_btn, Color("#8ea3cc"))
-	cred_btn.pressed.connect(func(): _credits_layer.show())
-	sec_row.add_child(cred_btn)
-
-	var exit_btn := Button.new()
-	exit_btn.text = "EXIT"
-	exit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	exit_btn.custom_minimum_size = Vector2(0, 40)
-	exit_btn.add_theme_font_size_override("font_size", 12)
-	UITheme.apply_secondary_button(exit_btn, Color("#ff4d79"))
-	exit_btn.pressed.connect(func(): get_tree().quit(0))
-	sec_row.add_child(exit_btn)
-
-	# Clean bottom footer
-	var footer := Label.new()
-	footer.text = "20 WORLDS  •  200 LEVELS  •  50 SKINS  •  OFFLINE"
-	footer.position = Vector2(0, 902)
-	footer.size = Vector2(540, 26)
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 11)
-	footer.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-	add_child(footer)
-
-	# Modals
+	# ------------------------------------------------------------------
+	# MODALS
+	# ------------------------------------------------------------------
 	_skins_menu = SKINS_SCENE.instantiate()
 	add_child(_skins_menu)
 	_skins_menu.skin_changed.connect(func(sid: String):
-		_robot.set_skin(sid)
-		_refresh_counters()
+		_hero_robot.set_skin(sid)
+		_avatar_robot.set_skin(sid)
+		_refresh_all()
 	)
 
 	_settings_menu = SETTINGS_SCENE.instantiate()
@@ -300,11 +429,11 @@ func _build_ui() -> void:
 
 	_daily_menu = DAILY_SCENE.instantiate()
 	add_child(_daily_menu)
-	_daily_menu.reward_claimed.connect(func(_amt: int): _refresh_counters())
+	_daily_menu.reward_claimed.connect(func(_amt: int): _refresh_all())
 
 	_achievements_menu = ACHIEVEMENTS_SCENE.instantiate()
 	add_child(_achievements_menu)
-	_achievements_menu.closed.connect(_refresh_counters)
+	_achievements_menu.closed.connect(_refresh_all)
 
 	_stats_menu = STATS_SCENE.instantiate()
 	add_child(_stats_menu)
@@ -315,107 +444,271 @@ func _build_ui() -> void:
 		GameManager.start_level(int(SaveManager.data["unlocked_level"]))
 	)
 
-	_build_credits_modal()
+	_credits_layer = _build_text_modal(
+		"CREDITS",
+		"GRAVITY FLIP 3.0\n\nStudio: Next BuildX\nEngine: Godot 4.8 (GL Compatibility)\n\nOriginal Procedural Art, Audio &\n20 Worlds / 200 Levels / 50 Skins\n\nThank you for playing!"
+	)
+	_about_layer = _build_text_modal(
+		"ABOUT",
+		"Control the Fall, Master the Flip.\n\nHold anywhere (or Space / W / Up /\nLeft Click) to rise. Release to fall.\n\n• 20 Worlds & 200 Levels\n• 600 Energy Stars\n• 50 Unique Robot Skins\n• Offline Saves & Daily Challenges\n\nVersion 3.0  •  Next BuildX"
+	)
 
-func _build_credits_modal() -> void:
-	_credits_layer = CanvasLayer.new()
-	_credits_layer.layer = 90
-	add_child(_credits_layer)
-	_credits_layer.hide()
+func _apply_safe_margins() -> void:
+	if _safe_margin == null:
+		return
+	var top_pad := int(maxf(14.0, UITheme.get_safe_top_offset() * 0.6))
+	_safe_margin.add_theme_constant_override("margin_left", 16)
+	_safe_margin.add_theme_constant_override("margin_right", 16)
+	_safe_margin.add_theme_constant_override("margin_top", top_pad)
+	_safe_margin.add_theme_constant_override("margin_bottom", 14)
+
+func _make_nav_card(key: String, icon_id: String, title_text: String, sub_text: String, cb: Callable) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, 68)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_flat_button(btn, CARD_BG, CARD_HOVER, BORDER, 14)
+	UITheme.attach_button_juice(btn)
+	btn.pressed.connect(cb)
+
+	var hb := HBoxContainer.new()
+	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 12
+	hb.offset_right = -10
+	hb.offset_top = 8
+	hb.offset_bottom = -8
+	hb.add_theme_constant_override("separation", 9)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(hb)
+
+	var ic_bg := Panel.new()
+	ic_bg.custom_minimum_size = Vector2(36, 36)
+	ic_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ist := StyleBoxFlat.new()
+	ist.bg_color = Color(0.0, 0.74, 0.92, 0.10)
+	ist.border_color = Color(0.0, 0.74, 0.92, 0.25)
+	ist.set_border_width_all(1)
+	ist.set_corner_radius_all(10)
+	ic_bg.add_theme_stylebox_override("panel", ist)
+	hb.add_child(ic_bg)
+
+	var icc := CenterContainer.new()
+	icc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic_bg.add_child(icc)
+	icc.add_child(DashboardIcon.create(icon_id, 18, CYAN, 1.85))
+
+	var tvb := VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	tvb.add_theme_constant_override("separation", 1)
+	tvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(tvb)
+
+	var t := Label.new()
+	t.text = title_text
+	t.clip_text = true
+	t.add_theme_font_size_override("font_size", 11)
+	t.add_theme_color_override("font_color", TEXT_PRI)
+	tvb.add_child(t)
+
+	var sub := Label.new()
+	sub.text = sub_text
+	sub.clip_text = true
+	sub.add_theme_font_size_override("font_size", 10)
+	sub.add_theme_color_override("font_color", TEXT_SEC)
+	tvb.add_child(sub)
+	_nav_sub_lbls[key] = sub
+
+	hb.add_child(DashboardIcon.create("chevron", 12, Color("#536B8F"), 1.8))
+	return btn
+
+func _make_bottom_nav_item(icon_id: String, label_text: String, active: bool, cb: Callable) -> Button:
+	var btn := Button.new()
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 44)
+	btn.flat = true
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.pressed.connect(cb)
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(vb)
+
+	var col := CYAN if active else TEXT_SEC
+	var ic := DashboardIcon.create(icon_id, 18, col, 1.8)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(ic)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", col)
+	vb.add_child(lbl)
+	return btn
+
+func _make_card_style(bg: Color, border: Color, radius: int, bw: int) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(bw)
+	st.set_corner_radius_all(radius)
+	return st
+
+func _style_flat_button(btn: Button, bg: Color, hover_bg: Color, border: Color, radius: int) -> void:
+	var n := _make_card_style(bg, border, radius, 1)
+	var h := _make_card_style(hover_bg, border.lightened(0.18), radius, 1)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", h)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _build_text_modal(title_text: String, body_text: String) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	add_child(layer)
+	layer.hide()
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.11, 0.84)
+	dim.color = Color(0.02, 0.03, 0.08, 0.82)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_credits_layer.add_child(dim)
+	layer.add_child(dim)
 
 	var cc := CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_credits_layer.add_child(cc)
+	layer.add_child(cc)
 
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(400, 320)
-	var ps := UITheme.make_panel_style(Color(0.052, 0.082, 0.22, 0.98), UITheme.CYAN, 24, 2, 0.55)
+	pc.custom_minimum_size = Vector2(332, 300)
+	var ps := _make_card_style(CARD_BG, BORDER, 20, 1)
 	ps.content_margin_left = 24
 	ps.content_margin_right = 24
 	ps.content_margin_top = 24
-	ps.content_margin_bottom = 22
+	ps.content_margin_bottom = 20
 	pc.add_theme_stylebox_override("panel", ps)
 	cc.add_child(pc)
 
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	pc.add_child(v)
 
 	var h := Label.new()
-	h.text = "CREDITS"
+	h.text = title_text
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h.add_theme_font_size_override("font_size", 26)
-	h.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
+	h.add_theme_font_size_override("font_size", 22)
+	h.add_theme_color_override("font_color", TEXT_PRI)
 	v.add_child(h)
 
-	var body := Label.new()
-	body.text = "GRAVITY FLIP 3.0\nStudio: Next BuildX\nEngine: Godot 4.8 (GL Compatibility)\n\nOriginal Procedural Art, Audio &\n20 Worlds / 200 Levels\n\nThank you for playing!"
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_theme_font_size_override("font_size", 14)
-	body.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
-	v.add_child(body)
+	var b := Label.new()
+	b.text = body_text
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_color", TEXT_SEC)
+	v.add_child(b)
 
 	var cb := Button.new()
 	cb.text = "CLOSE"
 	cb.custom_minimum_size = Vector2(0, 44)
-	UITheme.apply_primary_button(cb, UITheme.CYAN)
-	cb.pressed.connect(func(): _credits_layer.hide())
+	cb.add_theme_font_size_override("font_size", 14)
+	_style_flat_button(cb, Color("#152442"), CARD_HOVER, CYAN, 12)
+	cb.add_theme_color_override("font_color", CYAN)
+	cb.pressed.connect(func(): layer.hide())
 	v.add_child(cb)
+	return layer
 
-func _process(delta: float) -> void:
-	_time += delta
-	if _play_btn != null and not _play_btn.is_hovered() and not bool(SaveManager.data.get("reduced_motion", false)):
-		_play_btn.pivot_offset = _play_btn.size * 0.5
-		var pulse := 1.0 + 0.015 * sin(_time * 2.8)
-		_play_btn.scale = _play_btn.scale.lerp(Vector2(pulse, pulse), delta * 8.0)
+func _refresh_all() -> void:
+	var coins := SaveManager.get_total_coins()
+	var cleared := SaveManager.get_completed_level_count()
+	var stars := SaveManager.get_total_stars()
+	var total_xp := cleared * 100 + stars * 35
+	var pilot_lvl := 1 + int(total_xp / 500)
+	var xp_ratio := float(total_xp % 500) / 500.0
 
-func _make_status_pill(border_col: Color) -> PanelContainer:
-	var pc := PanelContainer.new()
-	var s := UITheme.make_panel_style(Color(0.05, 0.08, 0.22, 0.90), border_col, 20, 2, 0.22)
-	s.content_margin_left = 11
-	s.content_margin_right = 13
-	s.content_margin_top = 5
-	s.content_margin_bottom = 5
-	pc.add_theme_stylebox_override("panel", s)
-	return pc
-
-func _refresh_counters() -> void:
 	if _coin_lbl != null:
-		_coin_lbl.text = str(SaveManager.get_total_coins())
-	if _star_lbl != null:
-		_star_lbl.text = "%d/600" % SaveManager.get_total_stars()
-	if _ach_btn != null:
-		var u := AchievementManager.get_unlocked_count()
-		var t := AchievementManager.get_all_definitions().size()
-		_ach_btn.text = "BADGES (%d/%d)" % [u, t]
-	if _daily_dot != null:
-		var ds := DailyManager.get_status()
-		_daily_dot.visible = bool(ds["completed"]) and not bool(ds["claimed"])
-	if _skin_lbl != null:
-		var sd := GameManager.get_skin_data(SaveManager.get_selected_skin())
-		_skin_lbl.text = "EQUIPPED: %s  •  %s" % [str(sd["name"]), str(sd.get("rarity", "COMMON"))]
+		_coin_lbl.text = str(coins)
+	if _pilot_lvl_lbl != null:
+		_pilot_lvl_lbl.text = "LVL %d" % pilot_lvl
+	if _xp_fill != null:
+		_xp_fill.anchor_right = clampf(xp_ratio, 0.04, 1.0)
 
-class _MenuGridFX extends Control:
+	var sid := SaveManager.get_selected_skin()
+	var sd := GameManager.get_skin_data(sid)
+	if _hero_robot != null:
+		_hero_robot.set_skin(sid)
+	if _avatar_robot != null:
+		_avatar_robot.set_skin(sid)
+	if _skin_tag_lbl != null:
+		_skin_tag_lbl.text = "%s  •  %s" % [str(sd["name"]), str(sd.get("rarity", "COMMON"))]
+
+	if _nav_sub_lbls.has("worlds"):
+		(_nav_sub_lbls["worlds"] as Label).text = "%d / 20 Unlocked" % _count_unlocked_worlds()
+	if _nav_sub_lbls.has("skins"):
+		(_nav_sub_lbls["skins"] as Label).text = "%d / %d Owned" % [SaveManager.get_owned_skin_count(), GameManager.get_all_skins().size()]
+	if _nav_sub_lbls.has("ach"):
+		(_nav_sub_lbls["ach"] as Label).text = "%d / %d Unlocked" % [AchievementManager.get_unlocked_count(), AchievementManager.get_all_definitions().size()]
+	if _nav_sub_lbls.has("stats"):
+		(_nav_sub_lbls["stats"] as Label).text = "%d / 200 Cleared" % cleared
+
+	var ds := DailyManager.get_status()
+	var ch: Dictionary = ds["challenge"]
+	if _nav_sub_lbls.has("daily"):
+		var dl := _nav_sub_lbls["daily"] as Label
+		dl.text = "Claimed" if bool(ds["claimed"]) else ("Ready!" if bool(ds["completed"]) else "%d / %d" % [int(ds["progress"]), int(ds["target"])])
+	if _daily_title_lbl != null:
+		_daily_title_lbl.text = "DAILY: %s" % str(ch["title"])
+	if _daily_desc_lbl != null:
+		_daily_desc_lbl.text = str(ch["desc"])
+	if _daily_reward_lbl != null:
+		_daily_reward_lbl.text = "+%d coins  •  %d/%d" % [int(ch["reward"]), int(ds["progress"]), int(ds["target"])]
+	if _daily_btn != null:
+		if bool(ds["claimed"]):
+			_daily_btn.text = "DONE"
+			_daily_btn.add_theme_color_override("font_color", SUCCESS)
+		elif bool(ds["completed"]):
+			_daily_btn.text = "CLAIM"
+			_daily_btn.add_theme_color_override("font_color", GOLD)
+		else:
+			_daily_btn.text = "VIEW"
+			_daily_btn.add_theme_color_override("font_color", CYAN)
+
+func _count_unlocked_worlds() -> int:
+	var c := 0
+	for w in range(1, 21):
+		if SaveManager.is_world_unlocked(w):
+			c += 1
+	return c
+
+class _SubtleBackdrop extends Control:
 	func _draw() -> void:
-		draw_line(Vector2(0, 880), Vector2(540, 880), Color(0.0, 0.90, 1.0, 0.36), 2.2)
-		draw_rect(Rect2(0, 880, 540, 80), Color(0.025, 0.04, 0.13, 0.72))
+		# Restrained ambient vertical gradient bands & clean grid lines (zero noise!)
+		var h := size.y if size.y > 10.0 else 960.0
+		var w := size.x if size.x > 10.0 else 540.0
+		draw_rect(Rect2(0, 0, w, h * 0.45), Color(0.0, 0.40, 0.65, 0.045))
+		var step := 56.0
+		var x := 0.0
+		while x < w:
+			draw_line(Vector2(x, 0), Vector2(x, h), Color(0.15, 0.24, 0.40, 0.14), 1.0)
+			x += step
+		var y := 0.0
+		while y < h:
+			draw_line(Vector2(0, y), Vector2(w, y), Color(0.15, 0.24, 0.40, 0.10), 1.0)
+			y += step
 
-class _RobotHalo extends Control:
+class _HeroStageRing extends Control:
 	var _t := 0.0
 	func _process(delta: float) -> void:
-		_t += delta
-		queue_redraw()
+		if not bool(SaveManager.data.get("reduced_motion", false)):
+			_t += delta
+			queue_redraw()
 	func _draw() -> void:
 		var c := size * 0.5
-		var r := 84.0 + sin(_t * 2.5) * 4.0
-		draw_circle(c, r, Color(0.0, 0.85, 1.0, 0.07))
-		draw_circle(c, r * 0.72, Color(0.65, 0.32, 1.0, 0.09))
-		draw_arc(c, 90.0, _t * 0.7, _t * 0.7 + 1.8, 24, Color(0.0, 0.9, 1.0, 0.38), 2.0, true)
-		draw_arc(c, 90.0, _t * 0.7 + PI, _t * 0.7 + PI + 1.8, 24, Color(0.7, 0.4, 1.0, 0.38), 2.0, true)
-		draw_arc(c, 74.0, -_t * 1.1, -_t * 1.1 + 1.2, 20, Color(1.0, 0.84, 0.32, 0.25), 1.5, true)
+		draw_circle(c, 72.0, Color(0.0, 0.74, 0.92, 0.055))
+		draw_arc(c, 70.0, 0.0, TAU, 48, Color(0.15, 0.24, 0.38, 0.72), 1.4, true)
+		draw_arc(c, 70.0, _t * 0.45, _t * 0.45 + 1.35, 22, Color(0.0, 0.74, 0.92, 0.55), 2.0, true)
+		draw_arc(c, 58.0, -_t * 0.35 + PI, -_t * 0.35 + PI + 0.9, 16, Color(0.61, 0.67, 0.76, 0.28), 1.2, true)

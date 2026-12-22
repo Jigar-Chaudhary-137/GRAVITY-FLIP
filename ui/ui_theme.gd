@@ -140,12 +140,16 @@ static func attach_button_juice(btn: Button) -> void:
 	btn.resized.connect(func(): btn.pivot_offset = btn.size * 0.5)
 	btn.pivot_offset = btn.size * 0.5
 	btn.button_down.connect(func():
+		if bool(SaveManager.data.get("reduced_motion", false)):
+			return
 		btn.pivot_offset = btn.size * 0.5
 		var tw := btn.create_tween()
 		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.06).set_ease(Tween.EASE_OUT)
 	)
 	btn.button_up.connect(func():
+		if bool(SaveManager.data.get("reduced_motion", false)):
+			return
 		btn.pivot_offset = btn.size * 0.5
 		var tw := btn.create_tween()
 		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -177,3 +181,14 @@ static func get_safe_top_offset() -> float:
 		return 0.0
 	var logical_top := float(safe.position.y) * (960.0 / float(win_size.y))
 	return clampf(logical_top, 0.0, 48.0)
+
+static func get_safe_bottom_offset() -> float:
+	if not (OS.has_feature("mobile") or OS.has_feature("android")):
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	var win_size := DisplayServer.window_get_size()
+	if win_size.y <= 0:
+		return 0.0
+	var bottom_px := float(win_size.y - (safe.position.y + safe.size.y))
+	var logical_bot := maxf(0.0, bottom_px) * (960.0 / float(win_size.y))
+	return clampf(logical_bot, 0.0, 44.0)
