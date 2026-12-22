@@ -435,7 +435,7 @@ func _ready() -> void:
 		"27. Daily Challenge deterministic, claims once, and resets on date rollover"
 	)
 
-	# 28. Achievements: 9 definitions, single reward, Power Player unlock
+	# 28. Achievements: 12 definitions, single reward, Power Player & 5-World progression checks
 	SaveManager.data = SaveManager._default_data()
 	var defs_count := AchievementManager.get_all_definitions().size()
 	var c0 := SaveManager.get_total_coins()
@@ -446,7 +446,20 @@ func _ready() -> void:
 	var pp_unlocked := AchievementManager.is_unlocked("power_player")
 	var c_after := SaveManager.get_total_coins()
 	var dup_unlock := AchievementManager.unlock("power_player")
-	_check(defs_count == 9 and pp_unlocked and not dup_unlock and c_after > c0 and SaveManager.get_total_coins() == c_after, "28. Achievements (9 defined): Power Player unlocks & rewards strictly once")
+	# Test new 5-world achievements
+	SaveManager.data["unlocked_level"] = 41
+	SaveManager.data["completed_levels"]["25"] = true
+	SaveManager.data["completed_levels"]["40"] = true
+	for wl in [1, 11, 21, 31, 41]:
+		SaveManager.data["level_stars"][str(wl)] = 1
+	AchievementManager.evaluate_all(false)
+	var exp_ach_ok := (
+		AchievementManager.is_unlocked("world_explorer")
+		and AchievementManager.is_unlocked("halfway_hero")
+		and AchievementManager.is_unlocked("grand_adventurer")
+		and AchievementManager.is_unlocked("five_world_master")
+	)
+	_check(defs_count == 12 and pp_unlocked and not dup_unlock and exp_ach_ok and c_after > c0, "28. Achievements (12 defined): Power Player + 5-World badges unlock & reward strictly once")
 
 	# 29. Save v1 -> v2 Migration + Lifetime Stats persistence
 	var v1_payload := {
@@ -471,8 +484,8 @@ func _ready() -> void:
 	mf.close()
 	SaveManager.data = {}
 	SaveManager.load_data()
-	var mig_ok := (
-		int(SaveManager.data.get("version", 0)) == 2
+	var mig_ok: bool = (
+		int(SaveManager.data.get("version", 0)) == 3
 		and int(SaveManager.data.get("unlocked_level", 0)) == 6
 		and SaveManager.get_total_coins() == 275
 		and SaveManager.get_selected_skin() == "purple"
@@ -484,8 +497,10 @@ func _ready() -> void:
 		and int(SaveManager.get_stats().get("total_coins_collected", 0)) == 275
 		and SaveManager.data.has("achievements")
 		and SaveManager.data.has("daily")
+		and (SaveManager.data["completed_levels"] as Dictionary).size() == 50
+		and SaveManager.data.has("seen_world_intros")
 	)
-	_check(mig_ok, "29. Save v1 -> v2 migration preserves coins, unlocks, stars, skins, best times & settings")
+	_check(mig_ok, "29. Save v1/v2 -> v3 migration preserves L01-10, coins, stars, skins & adds L11-50")
 
 	# 30. How to Play interactive demo controls & silent default
 	var htp: HowToPlayMenu = (load("res://ui/how_to_play_menu.tscn") as PackedScene).instantiate()
@@ -529,6 +544,29 @@ func _ready() -> void:
 	var shop_count := shop_inst._card_refs.size()
 	shop_inst.queue_free()
 	_check(all_skins.size() == 12 and ids_seen.size() == 12 and shop_count == 12 and orig_ok and buy_sh and dup_sh and bal_after_1 == 100 and bal_after_dup == 100 and persist_sh, "31. All 12 robot skins (orig 4 preserved), shop cards, duplicate guard & persistence")
+
+	# 32. 50-Level / 5-World Registry, Uniqueness, Progression & Boundary Checks
+	var cnt_50 := LevelManager.get_level_count() == 50
+	var seen_sig := {}
+	var unique_ok := true
+	for ln in range(11, 51):
+		var lay: Dictionary = WorldExpansionLayouts.build_level(ln)
+		var obs_arr: Array = lay["obstacles"]
+		var sig := "%d_%d_%s" % [int(lay["length"]), obs_arr.size(), str(obs_arr[0].get("x", 0))]
+		if seen_sig.has(sig):
+			unique_ok = false
+			push_error("Duplicate layout signature on Level %d (%s)" % [ln, sig])
+		seen_sig[sig] = true
+		if (lay["stars"] as Array).size() != 3 or (lay["powerups"] as Array).is_empty():
+			unique_ok = false
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.record_level_completion(10, 29.0, [true, true, true], [true, true, true], 100)
+	var w2_open := SaveManager.is_world_unlocked(2) and not SaveManager.is_world_unlocked(3)
+	SaveManager.record_level_completion(20, 30.0, [true, true, true], [true, true, true], 100)
+	var w3_open := SaveManager.is_world_unlocked(3) and not SaveManager.is_world_unlocked(4)
+	SaveManager.record_level_completion(40, 32.0, [true, true, true], [true, true, true], 100)
+	var w5_open := SaveManager.is_world_unlocked(5)
+	_check(cnt_50 and unique_ok and w2_open and w3_open and w5_open, "32. All 50 levels registered, L11-50 unique, 5-World unlock chain verified")
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

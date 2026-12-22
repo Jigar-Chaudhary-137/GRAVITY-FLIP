@@ -98,8 +98,8 @@ func _rebuild() -> void:
 	var playtime_str := "%dm %02ds" % [mins, secs]
 
 	var cards := [
-		{"label": "WORLDS CLEARED", "value": "%d / 10" % SaveManager.get_completed_level_count(), "col": UITheme.CYAN},
-		{"label": "TOTAL STARS", "value": "%d / 30" % SaveManager.get_total_stars(), "col": UITheme.GOLD_BRIGHT},
+		{"label": "LEVELS CLEARED", "value": "%d / 50" % SaveManager.get_completed_level_count(), "col": UITheme.CYAN},
+		{"label": "TOTAL STARS", "value": "%d / 150" % SaveManager.get_total_stars(), "col": UITheme.GOLD_BRIGHT},
 		{"label": "COINS COLLECTED", "value": str(int(st.get("total_coins_collected", 0))), "col": UITheme.GOLD_BRIGHT},
 		{"label": "BEST RUNS WON", "value": str(int(st.get("total_completed_runs", 0))), "col": UITheme.SUCCESS},
 		{"label": "TOTAL PLAYTIME", "value": playtime_str, "col": UITheme.CYAN_SOFT},

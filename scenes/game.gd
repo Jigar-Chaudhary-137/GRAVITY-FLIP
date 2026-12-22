@@ -56,10 +56,11 @@ func _build_scene() -> void:
 	_bg.theme_id = level_num
 	bg_layer.add_child(_bg)
 
-	# Load the handcrafted level scene
+	# Load the handcrafted or expansion level scene
 	var level_path := str(_level_info["scene"])
 	var packed := load(level_path) as PackedScene
 	_level = packed.instantiate() as BaseLevel
+	_level.level_number = level_num
 	add_child(_level)
 	_level.star_collected.connect(_on_star_collected)
 	_level.coin_collected.connect(_on_coin_collected)
@@ -94,7 +95,12 @@ func _build_scene() -> void:
 	add_child(_hud)
 	_hud.setup_level(level_num, theme)
 	_hud.pause_pressed.connect(_toggle_pause)
-	_show_world_intro_banner(level_num, theme)
+	var w_id := WorldThemes.get_world_id(level_num)
+	if w_id > 1 and not SaveManager.has_seen_world_intro(w_id):
+		SaveManager.mark_world_intro_seen(w_id)
+		_show_new_world_intro(w_id, theme)
+	else:
+		_show_world_intro_banner(level_num, theme)
 
 	_pause_menu = PAUSE_SCENE.instantiate() as PauseMenu
 	add_child(_pause_menu)
@@ -384,14 +390,15 @@ func _show_world_intro_banner(level_num: int, theme: Dictionary) -> void:
 	banner.add_child(vb)
 
 	var top_lbl := Label.new()
-	top_lbl.text = "LEVEL %02d  •  %s" % [level_num, str(theme["title"])]
+	var disp_title := str(_level_info.get("name", theme["title"]))
+	top_lbl.text = "LEVEL %02d  •  %s" % [level_num, disp_title]
 	top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top_lbl.add_theme_font_size_override("font_size", 19)
+	top_lbl.add_theme_font_size_override("font_size", 18)
 	top_lbl.add_theme_color_override("font_color", p_col.lightened(0.25))
 	vb.add_child(top_lbl)
 
 	var sub_lbl := Label.new()
-	sub_lbl.text = str(theme["tagline"]).to_upper()
+	sub_lbl.text = str(_level_info.get("subtitle", theme["tagline"])).to_upper()
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", 11)
 	sub_lbl.add_theme_color_override("font_color", s_col.lightened(0.35))
@@ -409,6 +416,66 @@ func _show_world_intro_banner(level_num: int, theme: Dictionary) -> void:
 		tw.tween_property(banner, "position:x", start_x, 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	tw.chain().tween_interval(1.45)
 	tw.chain().tween_property(banner, "modulate:a", 0.0, 0.40).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func():
+		if is_instance_valid(layer):
+			layer.queue_free()
+	)
+
+func _show_new_world_intro(world_id: int, theme: Dictionary) -> void:
+	var wm := WorldThemes.get_world_meta(world_id)
+	var p_col: Color = wm["primary"]
+	var layer := CanvasLayer.new()
+	layer.layer = 35
+	add_child(layer)
+
+	var card := PanelContainer.new()
+	card.position = Vector2(40, 290)
+	card.size = Vector2(460, 148)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cs := UITheme.make_panel_style(Color(0.03, 0.05, 0.14, 0.94), p_col, 24, 3, 0.55)
+	cs.content_margin_left = 22
+	cs.content_margin_right = 22
+	cs.content_margin_top = 18
+	cs.content_margin_bottom = 18
+	card.add_theme_stylebox_override("panel", cs)
+	layer.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 6)
+	card.add_child(vb)
+
+	var wnum := Label.new()
+	wnum.text = "NEW WORLD UNLOCKED  •  WORLD %02d" % world_id
+	wnum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wnum.add_theme_font_size_override("font_size", 12)
+	wnum.add_theme_color_override("font_color", p_col.lightened(0.25))
+	vb.add_child(wnum)
+
+	var wname := Label.new()
+	wname.text = str(wm["name"])
+	wname.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wname.add_theme_font_size_override("font_size", 28)
+	wname.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+	vb.add_child(wname)
+
+	var wsub := Label.new()
+	wsub.text = "LEVELS %s  •  %s" % [str(wm["range"]), str(wm["tagline"]).to_upper()]
+	wsub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wsub.add_theme_font_size_override("font_size", 12)
+	wsub.add_theme_color_override("font_color", Color(theme["secondary"]).lightened(0.3))
+	vb.add_child(wsub)
+
+	AudioManager.play_sfx("unlock", 0.0, 0.72)
+	card.modulate.a = 0.0
+	card.scale = Vector2(0.88, 0.88)
+	card.pivot_offset = card.size * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(card, "modulate:a", 1.0, 0.30)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.32).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.chain().tween_interval(1.85)
+	tw.chain().tween_property(card, "modulate:a", 0.0, 0.40)
 	tw.chain().tween_callback(func():
 		if is_instance_valid(layer):
 			layer.queue_free()

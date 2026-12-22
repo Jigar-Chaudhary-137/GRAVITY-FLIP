@@ -59,7 +59,7 @@ func _build_ui() -> void:
 	si.filled = true
 	srow.add_child(si)
 	_star_lbl = Label.new()
-	_star_lbl.text = "0/30"
+	_star_lbl.text = "0/150"
 	_star_lbl.add_theme_font_size_override("font_size", 16)
 	_star_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
 	srow.add_child(_star_lbl)
@@ -246,7 +246,7 @@ func _build_ui() -> void:
 
 	# Bottom footer badge
 	var footer := Label.new()
-	footer.text = "GRAVITY FLIP 2.0   •   10 WORLDS   •   OFFLINE"
+	footer.text = "5 WORLDS  •  50 LEVELS  •  12 SKINS  •  OFFLINE"
 	footer.position = Vector2(0, 902)
 	footer.size = Vector2(540, 28)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -301,7 +301,7 @@ func _refresh_counters() -> void:
 	if _coin_lbl != null:
 		_coin_lbl.text = str(SaveManager.get_total_coins())
 	if _star_lbl != null:
-		_star_lbl.text = "%d/30" % SaveManager.get_total_stars()
+		_star_lbl.text = "%d/150" % SaveManager.get_total_stars()
 	if _ach_btn != null:
 		var u := AchievementManager.get_unlocked_count()
 		var t := AchievementManager.get_all_definitions().size()

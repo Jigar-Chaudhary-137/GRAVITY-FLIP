@@ -22,14 +22,14 @@ const MAX_UP := -450.0
 const MAX_DOWN := 490.0
 
 func _ready() -> void:
-	print("=== GRAVITY FLIP 10-LEVEL PHYSICS & FAIRNESS VALIDATOR ===")
+	print("=== GRAVITY FLIP 50-LEVEL PHYSICS & FAIRNESS VALIDATOR ===")
 	var total_issues := 0
 	var all_solvable := true
 
-	for lvl in range(1, 11):
+	for lvl in range(1, 51):
 		var info := LevelManager.get_level_info(lvl)
 		var spd := float(info["speed"])
-		var layout := World1Layouts.build_level(lvl)
+		var layout: Dictionary = World1Layouts.build_level(lvl) if lvl <= 10 else WorldExpansionLayouts.build_level(lvl)
 		var length := float(layout["length"])
 		var obs: Array = layout["obstacles"]
 
@@ -58,7 +58,7 @@ func _ready() -> void:
 		if float(sim["min_safe_span"]) < 36.0 and bool(sim["solved"]):
 			print("    [WARN] Narrow corridor (<36px surviving y-band) at x=%.0f!" % float(sim["choke_x"]))
 
-	print("=== VALIDATOR SUMMARY: %s | %d ISSUE(S) ===" % [("ALL 10 LEVELS PHYSICALLY SOLVABLE" if all_solvable else "UNSOLVABLE LEVEL DETECTED"), total_issues])
+	print("=== VALIDATOR SUMMARY: %s | %d ISSUE(S) ===" % [("ALL 50 LEVELS PHYSICALLY SOLVABLE" if all_solvable else "UNSOLVABLE LEVEL DETECTED"), total_issues])
 	get_tree().quit(0 if (all_solvable and total_issues == 0) else 1)
 
 func _check_static_fairness(lvl: int, spd: float, layout: Dictionary) -> Array[String]:

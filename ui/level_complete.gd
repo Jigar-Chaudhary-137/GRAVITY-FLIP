@@ -202,7 +202,12 @@ func show_results(
 	if cs is StyleBoxFlat:
 		(cs as StyleBoxFlat).border_color = Color(p_col.r, p_col.g, p_col.b, 0.72)
 	var par := float(level_info["par_time"])
-	_title_lbl.text = "SINGULARITY CONQUERED!" if num == 10 else "LEVEL COMPLETE!"
+	if num == 50:
+		_title_lbl.text = "ALL 50 CONQUERED!"
+	elif num in [10, 20, 30, 40]:
+		_title_lbl.text = "WORLD %02d CLEARED!" % int(num / 10)
+	else:
+		_title_lbl.text = "LEVEL COMPLETE!"
 	_title_lbl.add_theme_color_override("font_color", p_col.lightened(0.2))
 	_sub_lbl.text = "LVL %02d  •  %s" % [num, str(level_info["name"])]
 	var collected := maxi(0, total_coins_earned - bonus_coins)

@@ -37,7 +37,7 @@ func _ready() -> void:
 
 func _build_level() -> void:
 	_theme = WorldThemes.get_theme(level_number)
-	var layout := World1Layouts.build_level(level_number)
+	var layout: Dictionary = World1Layouts.build_level(level_number) if level_number <= 10 else WorldExpansionLayouts.build_level(level_number)
 	level_length = float(layout["length"])
 	var py := float(layout["portal_y"])
 	portal_position = Vector2(level_length, py)
