@@ -278,9 +278,52 @@ const THEMES := {
 	},
 }
 
+const WORLD_META := {
+	1: {"id": 1, "name": "NEON CITY", "range": "01–10", "tagline": "Electric Skyline Origins", "primary": Color("#00e5ff"), "secondary": Color("#8b5cf6"), "bg": Color("#091330"), "unlock_level": 1},
+	2: {"id": 2, "name": "COSMIC FRONTIER", "range": "11–20", "tagline": "Asteroids & Plasma Gates", "primary": Color("#a855f7"), "secondary": Color("#38bdf8"), "bg": Color("#130833"), "unlock_level": 11},
+	3: {"id": 3, "name": "AQUA DIMENSION", "range": "21–30", "tagline": "Deep Trench Currents", "primary": Color("#00f5d4"), "secondary": Color("#0ea5e9"), "bg": Color("#042636"), "unlock_level": 21},
+	4: {"id": 4, "name": "INFERNO ZONE", "range": "31–40", "tagline": "Magma & Furnace Core", "primary": Color("#ff7b00"), "secondary": Color("#ff2e4d"), "bg": Color("#2b0b08"), "unlock_level": 31},
+	5: {"id": 5, "name": "FINAL DIMENSION", "range": "41–50", "tagline": "Rift Beyond Gravity", "primary": Color("#ff2bd6"), "secondary": Color("#ffd166"), "bg": Color("#1d0636"), "unlock_level": 41},
+}
+
+static func get_world_id(level_num: int) -> int:
+	return clampi(int((level_num - 1) / 10) + 1, 1, 5)
+
+static func get_world_meta(world_id: int) -> Dictionary:
+	return WORLD_META[clampi(world_id, 1, 5)]
+
 static func get_theme(level_num: int) -> Dictionary:
-	var idx := clampi(level_num, 1, 10)
-	return THEMES[idx]
+	if level_num <= 10:
+		return THEMES[clampi(level_num, 1, 10)]
+	var w := get_world_id(level_num)
+	var sub := (level_num - 1) % 10 # 0..9 unique hue shift per level inside each world!
+	var base: Dictionary
+	match w:
+		2: base = THEMES[3].duplicate(true) # Cosmic base
+		3: base = THEMES[8].duplicate(true) # Aqua base
+		4: base = THEMES[4].duplicate(true) # Inferno base
+		_: base = THEMES[9 if level_num < 50 else 10].duplicate(true) # Final Dimension / Singularity
+	var shift := (float(sub) - 4.5) * 0.018
+	if level_num == 50:
+		base["title"] = "FINAL SINGULARITY"
+		base["tagline"] = "Ultimate Challenge"
+		return base
+	var wm: Dictionary = WORLD_META[w]
+	base["id"] = level_num
+	base["title"] = str(wm["name"])
+	base["tagline"] = str(wm["tagline"])
+	base["primary"] = _hue_shift(base["primary"], shift)
+	base["secondary"] = _hue_shift(base["secondary"], -shift * 1.1)
+	base["portal_a"] = base["primary"]
+	base["portal_b"] = base["secondary"]
+	base["sky_mid"] = _hue_shift(base["sky_mid"], shift * 0.7)
+	base["sky_bot"] = _hue_shift(base["sky_bot"], shift * 0.7)
+	base["card_bg"] = _hue_shift(base["card_bg"], shift * 0.6)
+	return base
+
+static func _hue_shift(c: Color, delta_h: float) -> Color:
+	var h := fposmod(c.h + delta_h, 1.0)
+	return Color.from_hsv(h, clampf(c.s, 0.0, 1.0), clampf(c.v, 0.0, 1.0), c.a)
 
 static func get_theme_count() -> int:
 	return THEMES.size()

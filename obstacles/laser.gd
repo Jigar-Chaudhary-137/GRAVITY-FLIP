@@ -61,8 +61,10 @@ func _rebuild_collision() -> void:
 	_hit_shape.disabled = true
 
 func _process(delta: float) -> void:
-	_time += delta
-	_update_state_from_timer(delta)
+	var scale_t := GameManager.get_hazard_time_scale()
+	var dt := minf(delta, 0.05) * scale_t # Guard against lag spikes & support Time Warp
+	_time += dt
+	_update_state_from_timer(dt)
 	queue_redraw()
 
 func _update_state_from_timer(delta: float) -> void:
@@ -123,11 +125,18 @@ func _draw() -> void:
 		draw_circle(top + Vector2(0, 10), 8.0 * flicker, Color(_core_col.r, _core_col.g, _core_col.b, 0.6))
 		draw_circle(bot - Vector2(0, 10), 8.0 * flicker, Color(_core_col.r, _core_col.g, _core_col.b, 0.6))
 	else:
-		# Subtle dotted inactive guide so player knows a laser gate is here
+		# Subtle dotted inactive guide so player sees the laser track clearly while safely OFF
 		var segs := int(beam_height / 20.0)
+		var off_ratio := clampf(_timer / maxf(0.1, off_duration), 0.0, 1.0)
+		var a := 0.16 + (0.20 if off_ratio > 0.72 else 0.0)
 		for i in range(segs):
 			var y0 := -hh + float(i) * 20.0 + 4.0
-			draw_line(Vector2(0, y0), Vector2(0, minf(y0 + 7.0, hh)), Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.22), 1.6)
+			draw_line(Vector2(0, y0), Vector2(0, minf(y0 + 7.0, hh)), Color(_haz_col.r, _haz_col.g, _haz_col.b, a), 1.6)
+
+	# Time Warp subtle violet temporal ring hint on emitters
+	if GameManager.get_hazard_time_scale() < 0.99:
+		draw_circle(top, 20.0, Color(0.75, 0.52, 0.99, 0.14))
+		draw_circle(bot, 20.0, Color(0.75, 0.52, 0.99, 0.14))
 
 	# Emitter housings (top & bottom)
 	var cap_col := _haz_col if state == LaserState.ON else (Color("#ffd166") if state == LaserState.WARNING else Color("#5e749e"))

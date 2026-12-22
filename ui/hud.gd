@@ -15,6 +15,16 @@ var _progress_knob: ColorRect
 var _progress_track: Control
 var _pause_btn: Button
 var _coin_pill: PanelContainer
+var _powerup_bar: HBoxContainer
+var _shield_badge: PanelContainer
+var _shield_fill: ColorRect
+var _shield_lbl: Label
+var _magnet_badge: PanelContainer
+var _magnet_fill: ColorRect
+var _magnet_lbl: Label
+var _warp_badge: PanelContainer
+var _warp_fill: ColorRect
+var _warp_lbl: Label
 
 func _ready() -> void:
 	layer = 20
@@ -133,6 +143,114 @@ func _build_ui() -> void:
 	_progress_knob.size = Vector2(8, 12)
 	_progress_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_bg.add_child(_progress_knob)
+
+	# Compact non-blocking Power-Up Status Strip tucked cleanly below ceiling rail
+	_powerup_bar = HBoxContainer.new()
+	_powerup_bar.position = Vector2(18, 124)
+	_powerup_bar.size = Vector2(504, 30)
+	_powerup_bar.add_theme_constant_override("separation", 8)
+	_powerup_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_powerup_bar)
+
+	var sh := _make_power_badge("SHIELD", Color("#00e5ff"), true)
+	_shield_badge = sh["panel"]
+	_shield_fill = sh["fill"]
+	_shield_lbl = sh["lbl"]
+	_powerup_bar.add_child(_shield_badge)
+	_shield_badge.visible = false
+
+	var mag := _make_power_badge("MAGNET", Color("#ff5ec4"), true)
+	_magnet_badge = mag["panel"]
+	_magnet_fill = mag["fill"]
+	_magnet_lbl = mag["lbl"]
+	_powerup_bar.add_child(_magnet_badge)
+	_magnet_badge.visible = false
+
+	var wrp := _make_power_badge("WARP", Color("#c084fc"), true)
+	_warp_badge = wrp["panel"]
+	_warp_fill = wrp["fill"]
+	_warp_lbl = wrp["lbl"]
+	_powerup_bar.add_child(_warp_badge)
+	_warp_badge.visible = false
+
+func _make_power_badge(title_text: String, accent: Color, with_timer: bool) -> Dictionary:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color(0.03, 0.06, 0.16, 0.92)
+	ps.border_color = Color(accent.r, accent.g, accent.b, 0.88)
+	ps.set_border_width_all(1)
+	ps.set_corner_radius_all(14)
+	ps.content_margin_left = 10
+	ps.content_margin_right = 10
+	ps.content_margin_top = 4
+	ps.content_margin_bottom = 4
+	pc.add_theme_stylebox_override("panel", ps)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(hb)
+
+	var dot := ColorRect.new()
+	dot.custom_minimum_size = Vector2(8, 8)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.color = accent
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(dot)
+
+	var lbl := Label.new()
+	lbl.text = title_text
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", accent.lightened(0.32))
+	hb.add_child(lbl)
+
+	var fill: ColorRect = null
+	var t_lbl: Label = null
+	if with_timer:
+		var track := ColorRect.new()
+		track.custom_minimum_size = Vector2(46, 5)
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		track.color = Color(1, 1, 1, 0.16)
+		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(track)
+
+		fill = ColorRect.new()
+		fill.size = Vector2(46, 5)
+		fill.color = accent
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(fill)
+
+		t_lbl = Label.new()
+		t_lbl.text = "0.0s"
+		t_lbl.add_theme_font_size_override("font_size", 11)
+		t_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+		hb.add_child(t_lbl)
+
+	return {"panel": pc, "fill": fill, "lbl": t_lbl}
+
+func set_powerup_status(shield_rem: float, shield_max: float, magnet_rem: float, magnet_max: float, warp_rem: float, warp_max: float) -> void:
+	if _shield_badge != null:
+		var sh_on := shield_rem > 0.0
+		_shield_badge.visible = sh_on
+		if sh_on and _shield_fill != null:
+			_shield_fill.size.x = 46.0 * clampf(shield_rem / maxf(0.1, shield_max), 0.0, 1.0)
+			var secs := clampi(int(ceil(shield_rem)), 1, maxi(1, int(ceil(shield_max))))
+			_shield_lbl.text = "%ds" % secs
+			# Pulse warning tint in final second
+			_shield_fill.color = Color("#ffdf6b") if shield_rem <= 1.25 else Color("#00e5ff")
+	if _magnet_badge != null:
+		var mag_on := magnet_rem > 0.0
+		_magnet_badge.visible = mag_on
+		if mag_on and _magnet_fill != null:
+			_magnet_fill.size.x = 46.0 * clampf(magnet_rem / maxf(0.1, magnet_max), 0.0, 1.0)
+			_magnet_lbl.text = "%.1fs" % magnet_rem
+	if _warp_badge != null:
+		var wrp_on := warp_rem > 0.0
+		_warp_badge.visible = wrp_on
+		if wrp_on and _warp_fill != null:
+			_warp_fill.size.x = 46.0 * clampf(warp_rem / maxf(0.1, warp_max), 0.0, 1.0)
+			_warp_lbl.text = "%.1fs" % warp_rem
 
 func setup_level(level_num: int, theme: Dictionary = {}) -> void:
 	var th := theme if not theme.is_empty() else WorldThemes.get_theme(level_num)

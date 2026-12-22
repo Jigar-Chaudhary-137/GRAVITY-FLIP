@@ -95,7 +95,7 @@ func _build_ui() -> void:
 	)
 
 	var ver := Label.new()
-	ver.text = "GRAVITY FLIP v1.0  •  NEXT BUILDX"
+	ver.text = "GRAVITY FLIP 2.0  •  NEXT BUILDX"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_font_size_override("font_size", 12)
 	ver.add_theme_color_override("font_color", UITheme.TEXT_DIM)

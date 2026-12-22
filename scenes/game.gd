@@ -21,6 +21,11 @@ var _pause_menu: PauseMenu
 var _complete_menu: LevelCompleteMenu
 var _gameover_menu: GameOverMenu
 
+const MAGNET_DURATION := 7.0
+const MAGNET_RADIUS := 180.0
+const TIME_WARP_DURATION := 5.5
+const TIME_WARP_SCALE := 0.48
+
 var _run_time: float = 0.0
 var _run_coins: int = 0
 var _run_stars: Array[bool] = [false, false, false]
@@ -28,6 +33,11 @@ var _is_running: bool = false
 var _is_ended: bool = false
 var _shake_amount: float = 0.0
 var _active_pointers: Dictionary = {}
+var _magnet_timer: float = 0.0
+var _warp_timer: float = 0.0
+var _died_in_session: bool = false
+var _used_shield_this_run: bool = false
+var _warp_overlay: ColorRect
 
 func _ready() -> void:
 	_level_info = LevelManager.get_level_info(GameManager.current_level)
@@ -53,6 +63,7 @@ func _build_scene() -> void:
 	add_child(_level)
 	_level.star_collected.connect(_on_star_collected)
 	_level.coin_collected.connect(_on_coin_collected)
+	_level.powerup_collected.connect(_on_powerup_collected)
 	_level.portal_reached.connect(_on_portal_reached)
 
 	# Spawn player robot at start gate
@@ -60,6 +71,17 @@ func _build_scene() -> void:
 	_player.position = Vector2(150.0, 496.0)
 	add_child(_player)
 	_player.died.connect(_on_player_died)
+	_player.shield_absorbed.connect(_on_shield_absorbed)
+
+	# Subtle Time Warp visual tint layer (zero shader overhead, GL Compatibility safe)
+	var warp_layer := CanvasLayer.new()
+	warp_layer.layer = 12
+	add_child(warp_layer)
+	_warp_overlay = ColorRect.new()
+	_warp_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_warp_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_warp_overlay.color = Color(0.55, 0.25, 0.98, 0.0)
+	warp_layer.add_child(_warp_overlay)
 
 	# Forward-looking smooth Camera2D keeping player at x=148 on 540px screen
 	_camera = Camera2D.new()
@@ -98,8 +120,16 @@ func _start_gameplay() -> void:
 	_run_stars = [false, false, false]
 	_is_running = true
 	_is_ended = false
+	_magnet_timer = 0.0
+	_warp_timer = 0.0
+	_used_shield_this_run = false
+	GameManager.reset_hazard_time_scale()
 	_active_pointers.clear()
 	_player.start_run(float(_level_info["speed"]))
+	_hud.set_powerup_status(0.0, PlayerController.SHIELD_DURATION, 0.0, MAGNET_DURATION, 0.0, TIME_WARP_DURATION)
+
+func _exit_tree() -> void:
+	GameManager.reset_hazard_time_scale()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
@@ -157,6 +187,62 @@ func _process(delta: float) -> void:
 		var progress := (_player.global_position.x - 150.0) / maxf(1.0, _level.level_length - 150.0)
 		_hud.set_progress(progress)
 
+		# Update real-time power-up timers (never affected by hazard_time_scale!)
+		if _magnet_timer > 0.0:
+			_magnet_timer = maxf(0.0, _magnet_timer - delta)
+			_apply_magnet_pull(delta)
+		if _warp_timer > 0.0:
+			_warp_timer = maxf(0.0, _warp_timer - delta)
+			GameManager.hazard_time_scale = TIME_WARP_SCALE
+			if _warp_overlay != null:
+				var target_a := 0.06 if bool(SaveManager.data.get("reduced_motion", false)) else 0.10
+				_warp_overlay.color.a = lerpf(_warp_overlay.color.a, target_a, clampf(delta * 6.0, 0.0, 1.0))
+		else:
+			GameManager.hazard_time_scale = 1.0
+			if _warp_overlay != null and _warp_overlay.color.a > 0.002:
+				_warp_overlay.color.a = lerpf(_warp_overlay.color.a, 0.0, clampf(delta * 7.0, 0.0, 1.0))
+
+		if _player.visual != null:
+			_player.visual.magnet_active = _magnet_timer > 0.0
+			_player.visual.warp_active = _warp_timer > 0.0
+			_player.visual.shield_active = _player.has_shield
+			_player.visual.shield_remaining = _player.get_shield_remaining()
+		_hud.set_powerup_status(_player.get_shield_remaining(), PlayerController.SHIELD_DURATION, _magnet_timer, MAGNET_DURATION, _warp_timer, TIME_WARP_DURATION)
+
+func _apply_magnet_pull(delta: float) -> void:
+	var ppos := _player.global_position
+	var r_sq := MAGNET_RADIUS * MAGNET_RADIUS
+	for c in _level.get_coins_list():
+		if not is_instance_valid(c) or c.is_collected():
+			continue
+		if ppos.distance_squared_to(c.global_position) <= r_sq:
+			c.attract_toward(ppos, delta, 500.0)
+
+func activate_powerup(kind: String) -> void:
+	SaveManager.record_stat_powerup(kind)
+	DailyManager.on_powerup_used()
+	AchievementManager.on_coins_or_powerup_changed()
+	match kind:
+		"shield":
+			_used_shield_this_run = true
+			_player.activate_shield()
+			AudioManager.play_sfx("shield_up", 0.03, 0.85)
+		"magnet":
+			_magnet_timer = MAGNET_DURATION
+			AudioManager.play_sfx("magnet_up", 0.03, 0.85)
+		"time_warp":
+			_warp_timer = TIME_WARP_DURATION
+			GameManager.hazard_time_scale = TIME_WARP_SCALE
+			AudioManager.play_sfx("warp_up", 0.02, 0.85)
+	_hud.set_powerup_status(_player.get_shield_remaining(), PlayerController.SHIELD_DURATION, _magnet_timer, MAGNET_DURATION, _warp_timer, TIME_WARP_DURATION)
+
+func _on_powerup_collected(kind: String) -> void:
+	activate_powerup(kind)
+
+func _on_shield_absorbed() -> void:
+	_shake_amount = 3.0 if bool(SaveManager.data.get("reduced_motion", false)) else 7.0
+	_hud.set_powerup_status(_player.get_shield_remaining(), PlayerController.SHIELD_DURATION, _magnet_timer, MAGNET_DURATION, _warp_timer, TIME_WARP_DURATION)
+
 func _on_star_collected(star_index: int) -> void:
 	if star_index >= 0 and star_index < 3 and not _run_stars[star_index]:
 		_run_stars[star_index] = true
@@ -165,19 +251,32 @@ func _on_star_collected(star_index: int) -> void:
 func _on_coin_collected(amount: int) -> void:
 	_run_coins += amount
 	_hud.set_coins(_run_coins)
+	if _player != null:
+		_player.trigger_coin_flash()
+	DailyManager.on_coins_collected(amount)
 
 func _on_player_died() -> void:
 	if _is_ended:
 		return
 	_is_ended = true
 	_is_running = false
+	_died_in_session = true
+	_magnet_timer = 0.0
+	_warp_timer = 0.0
+	GameManager.reset_hazard_time_scale()
+	if _warp_overlay != null:
+		_warp_overlay.color.a = 0.0
 	_active_pointers.clear()
 	_player.set_touch_held(false)
 	_shake_amount = 4.0 if bool(SaveManager.data.get("reduced_motion", false)) else 11.0
+	SaveManager.record_stat_death()
+	SaveManager.record_stat_playtime(_run_time)
+	DailyManager.on_run_survived(_run_time)
 
 	# Still bank any coins collected during the attempt!
 	if _run_coins > 0:
-		SaveManager.add_coins(_run_coins)
+		SaveManager.add_coins(_run_coins, true)
+		AchievementManager.on_coins_or_powerup_changed()
 
 	var progress := clampf((_player.global_position.x - 150.0) / maxf(1.0, _level.level_length - 150.0), 0.0, 0.99)
 	await get_tree().create_timer(0.42).timeout
@@ -188,9 +287,15 @@ func _on_portal_reached(_portal_pos: Vector2) -> void:
 		return
 	_is_ended = true
 	_is_running = false
+	_magnet_timer = 0.0
+	_warp_timer = 0.0
+	GameManager.reset_hazard_time_scale()
+	if _warp_overlay != null:
+		_warp_overlay.color.a = 0.0
 	_active_pointers.clear()
 	_player.set_touch_held(false)
 	_hud.set_progress(1.0)
+	_hud.set_powerup_status(0.0, PlayerController.SHIELD_DURATION, 0.0, MAGNET_DURATION, 0.0, TIME_WARP_DURATION)
 
 	var stars_count := 0
 	for s in _run_stars:
@@ -204,12 +309,21 @@ func _on_portal_reached(_portal_pos: Vector2) -> void:
 		_run_time <= par_time,    # Star 3: Beat target completion time
 	]
 
+	var earned_rating := 0
+	for c in criteria:
+		if c:
+			earned_rating += 1
+
 	var level_num := int(_level_info["num"])
 	var first_clear := not SaveManager.is_level_completed(level_num)
 	var bonus := int(_level_info["bonus_coins"]) if first_clear else 5
 	var total_earned := _run_coins + bonus
 
+	SaveManager.record_stat_playtime(_run_time)
 	var result := SaveManager.record_level_completion(level_num, _run_time, _run_stars, criteria, total_earned)
+	DailyManager.on_run_survived(_run_time)
+	DailyManager.on_level_completed(earned_rating, _died_in_session, _used_shield_this_run)
+	AchievementManager.on_level_completed(level_num, earned_rating, _run_time <= par_time, _died_in_session)
 
 	# Celebratory gentle zoom pulse
 	var ztw := create_tween()
@@ -252,8 +366,8 @@ func _show_world_intro_banner(level_num: int, theme: Dictionary) -> void:
 	var p_col: Color = theme["primary"]
 	var s_col: Color = theme["secondary"]
 	var banner := PanelContainer.new()
-	banner.position = Vector2(54, 134)
-	banner.size = Vector2(432, 76)
+	banner.position = Vector2(54, 166)
+	banner.size = Vector2(432, 74)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bs := UITheme.make_panel_style(Color(0.03, 0.05, 0.14, 0.86), p_col, 20, 2, 0.35)
 	bs.content_margin_left = 18

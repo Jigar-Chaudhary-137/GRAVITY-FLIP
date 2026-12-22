@@ -6,12 +6,23 @@ extends Control
 
 const SKINS_SCENE := preload("res://ui/skins_menu.tscn")
 const SETTINGS_SCENE := preload("res://ui/settings_menu.tscn")
+const DAILY_SCENE := preload("res://ui/daily_menu.tscn")
+const ACHIEVEMENTS_SCENE := preload("res://ui/achievements_menu.tscn")
+const STATS_SCENE := preload("res://ui/stats_menu.tscn")
+const HOWTO_SCENE := preload("res://ui/how_to_play_menu.tscn")
 
 var _coin_lbl: Label
 var _star_lbl: Label
 var _robot: RobotVisual
 var _skins_menu: SkinsMenu
 var _settings_menu: SettingsMenu
+var _daily_menu: DailyMenu
+var _achievements_menu: AchievementsMenu
+var _stats_menu: StatsMenu
+var _howto_menu: HowToPlayMenu
+var _daily_btn: Button
+var _daily_dot: ColorRect
+var _ach_btn: Button
 var _play_btn: Button
 var _time: float = 0.0
 
@@ -119,72 +130,123 @@ func _build_ui() -> void:
 
 	# Hero Robot Mascot Showcase Stage
 	var stage := Control.new()
-	stage.position = Vector2(270, 412)
+	stage.position = Vector2(270, 396)
 	add_child(stage)
 
 	var halo := _RobotHalo.new()
-	halo.position = Vector2(-110, -110)
-	halo.size = Vector2(220, 220)
+	halo.position = Vector2(-104, -104)
+	halo.size = Vector2(208, 208)
 	stage.add_child(halo)
 
 	_robot = RobotVisual.new()
-	_robot.scale = Vector2(2.65, 2.65)
+	_robot.scale = Vector2(2.45, 2.45)
 	_robot.set_skin(SaveManager.get_selected_skin())
 	_robot.set_state(RobotVisual.AnimState.IDLE)
 	stage.add_child(_robot)
 
-	# Primary Navigation Buttons
+	# Primary Navigation Buttons (All 7 GRAVITY FLIP 2.0 sections)
 	var btn_box := VBoxContainer.new()
-	btn_box.position = Vector2(72, 548)
-	btn_box.size = Vector2(396, 290)
-	btn_box.add_theme_constant_override("separation", 16)
+	btn_box.position = Vector2(62, 514)
+	btn_box.size = Vector2(416, 360)
+	btn_box.add_theme_constant_override("separation", 12)
 	add_child(btn_box)
 
 	_play_btn = Button.new()
 	_play_btn.text = "PLAY"
-	_play_btn.custom_minimum_size = Vector2(0, 76)
+	_play_btn.custom_minimum_size = Vector2(0, 72)
 	_play_btn.add_theme_font_size_override("font_size", 30)
 	UITheme.apply_hero_play_button(_play_btn)
 	_play_btn.pressed.connect(func():
-		# Launch the highest unlocked level (ready to continue!)
 		var target := int(SaveManager.data["unlocked_level"])
 		GameManager.start_level(target)
 	)
 	btn_box.add_child(_play_btn)
 
+	var row_top := HBoxContainer.new()
+	row_top.add_theme_constant_override("separation", 12)
+	btn_box.add_child(row_top)
+
 	var levels_btn := Button.new()
-	levels_btn.text = "SELECT WORLD (10)"
-	levels_btn.custom_minimum_size = Vector2(0, 56)
-	levels_btn.add_theme_font_size_override("font_size", 19)
+	levels_btn.text = "LEVEL SELECT"
+	levels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	levels_btn.custom_minimum_size = Vector2(0, 50)
+	levels_btn.add_theme_font_size_override("font_size", 15)
 	UITheme.apply_primary_button(levels_btn, UITheme.PURPLE)
 	levels_btn.pressed.connect(func(): GameManager.go_to_level_select())
-	btn_box.add_child(levels_btn)
+	row_top.add_child(levels_btn)
 
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 14)
-	btn_box.add_child(sub_row)
+	var howto_btn := Button.new()
+	howto_btn.text = "HOW TO PLAY"
+	howto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	howto_btn.custom_minimum_size = Vector2(0, 50)
+	howto_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_primary_button(howto_btn, UITheme.CYAN)
+	howto_btn.pressed.connect(func(): _howto_menu.open_menu())
+	row_top.add_child(howto_btn)
+
+	var row_a := HBoxContainer.new()
+	row_a.add_theme_constant_override("separation", 12)
+	btn_box.add_child(row_a)
+
+	_daily_btn = Button.new()
+	_daily_btn.text = "DAILY"
+	_daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_daily_btn.custom_minimum_size = Vector2(0, 48)
+	_daily_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_secondary_button(_daily_btn, UITheme.GOLD_BRIGHT)
+	_daily_btn.pressed.connect(func(): _daily_menu.open_menu())
+	row_a.add_child(_daily_btn)
+
+	_daily_dot = ColorRect.new()
+	_daily_dot.color = UITheme.GOLD_BRIGHT
+	_daily_dot.size = Vector2(10, 10)
+	_daily_dot.position = Vector2(182, 8)
+	_daily_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_daily_dot.visible = false
+	_daily_btn.add_child(_daily_dot)
+
+	_ach_btn = Button.new()
+	_ach_btn.text = "ACHIEVEMENTS"
+	_ach_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ach_btn.custom_minimum_size = Vector2(0, 48)
+	_ach_btn.add_theme_font_size_override("font_size", 14)
+	UITheme.apply_secondary_button(_ach_btn, UITheme.CYAN)
+	_ach_btn.pressed.connect(func(): _achievements_menu.open_menu())
+	row_a.add_child(_ach_btn)
+
+	var row_b := HBoxContainer.new()
+	row_b.add_theme_constant_override("separation", 12)
+	btn_box.add_child(row_b)
 
 	var skins_btn := Button.new()
-	skins_btn.text = "ROBOT SKINS"
+	skins_btn.text = "SKIN SHOP (12)"
 	skins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skins_btn.custom_minimum_size = Vector2(0, 54)
-	skins_btn.add_theme_font_size_override("font_size", 16)
-	UITheme.apply_secondary_button(skins_btn, UITheme.CYAN)
+	skins_btn.custom_minimum_size = Vector2(0, 48)
+	skins_btn.add_theme_font_size_override("font_size", 14)
+	UITheme.apply_secondary_button(skins_btn, Color("#ff5ec4"))
 	skins_btn.pressed.connect(func(): _skins_menu.open_menu())
-	sub_row.add_child(skins_btn)
+	row_b.add_child(skins_btn)
+
+	var stats_btn := Button.new()
+	stats_btn.text = "STATISTICS"
+	stats_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_btn.custom_minimum_size = Vector2(0, 48)
+	stats_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_secondary_button(stats_btn, Color("#c084fc"))
+	stats_btn.pressed.connect(func(): _stats_menu.open_menu())
+	row_b.add_child(stats_btn)
 
 	var settings_btn := Button.new()
 	settings_btn.text = "SETTINGS"
-	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_btn.custom_minimum_size = Vector2(0, 54)
-	settings_btn.add_theme_font_size_override("font_size", 16)
+	settings_btn.custom_minimum_size = Vector2(0, 46)
+	settings_btn.add_theme_font_size_override("font_size", 15)
 	UITheme.apply_secondary_button(settings_btn, Color("#8ea3cc"))
 	settings_btn.pressed.connect(func(): _settings_menu.open_menu())
-	sub_row.add_child(settings_btn)
+	btn_box.add_child(settings_btn)
 
 	# Bottom footer badge
 	var footer := Label.new()
-	footer.text = "10 UNIQUE WORLDS   •   OFFLINE READY"
+	footer.text = "GRAVITY FLIP 2.0   •   10 WORLDS   •   OFFLINE"
 	footer.position = Vector2(0, 902)
 	footer.size = Vector2(540, 28)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -199,6 +261,24 @@ func _build_ui() -> void:
 
 	_settings_menu = SETTINGS_SCENE.instantiate()
 	add_child(_settings_menu)
+
+	_daily_menu = DAILY_SCENE.instantiate()
+	add_child(_daily_menu)
+	_daily_menu.reward_claimed.connect(func(_amt: int): _refresh_counters())
+
+	_achievements_menu = ACHIEVEMENTS_SCENE.instantiate()
+	add_child(_achievements_menu)
+	_achievements_menu.closed.connect(_refresh_counters)
+
+	_stats_menu = STATS_SCENE.instantiate()
+	add_child(_stats_menu)
+
+	_howto_menu = HOWTO_SCENE.instantiate()
+	add_child(_howto_menu)
+	_howto_menu.start_playing_requested.connect(func():
+		var target := int(SaveManager.data["unlocked_level"])
+		GameManager.start_level(target)
+	)
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -222,6 +302,13 @@ func _refresh_counters() -> void:
 		_coin_lbl.text = str(SaveManager.get_total_coins())
 	if _star_lbl != null:
 		_star_lbl.text = "%d/30" % SaveManager.get_total_stars()
+	if _ach_btn != null:
+		var u := AchievementManager.get_unlocked_count()
+		var t := AchievementManager.get_all_definitions().size()
+		_ach_btn.text = "BADGES (%d/%d)" % [u, t]
+	if _daily_dot != null:
+		var ds := DailyManager.get_status()
+		_daily_dot.visible = bool(ds["completed"]) and not bool(ds["claimed"])
 
 class _MenuRails extends Control:
 	func _draw() -> void:

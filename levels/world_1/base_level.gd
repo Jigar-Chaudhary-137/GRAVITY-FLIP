@@ -6,6 +6,7 @@ extends Node2D
 
 signal star_collected(star_index: int)
 signal coin_collected(amount: int)
+signal powerup_collected(kind: String)
 signal portal_reached(portal_center: Vector2)
 
 @export var level_number: int = 1
@@ -24,6 +25,12 @@ const BLOCK_SCENE := preload("res://obstacles/energy_block.tscn")
 const PORTAL_SCENE := preload("res://obstacles/exit_portal.tscn")
 const STAR_SCENE := preload("res://collectibles/star.tscn")
 const COIN_SCENE := preload("res://collectibles/coin.tscn")
+const POWERUP_SCENE := preload("res://collectibles/powerup.tscn")
+
+var _coins_list: Array[CollectibleCoin] = []
+
+func get_coins_list() -> Array[CollectibleCoin]:
+	return _coins_list
 
 func _ready() -> void:
 	_build_level()
@@ -96,11 +103,21 @@ func _build_level() -> void:
 		star.collected.connect(func(i: int): star_collected.emit(i))
 
 	# Coins
+	_coins_list.clear()
 	for c_pos in layout["coins"]:
 		var coin: CollectibleCoin = COIN_SCENE.instantiate()
 		coin.position = c_pos
 		col_root.add_child(coin)
+		_coins_list.append(coin)
 		coin.collected.connect(func(val: int): coin_collected.emit(val))
+
+	# Optional balanced Power-Ups
+	for pu_info in layout.get("powerups", []):
+		var pu: PowerUpItem = POWERUP_SCENE.instantiate()
+		pu.position = Vector2(float(pu_info["x"]), float(pu_info["y"]))
+		pu.configure(str(pu_info["kind"]))
+		col_root.add_child(pu)
+		pu.collected.connect(func(kind: String): powerup_collected.emit(kind))
 
 	# In-world diegetic hint badges (Level 01 first-time experience)
 	for s_info in _signs:

@@ -90,6 +90,11 @@ func _ready() -> void:
 		"res://ui/game_over.tscn",
 		"res://ui/skins_menu.tscn",
 		"res://ui/settings_menu.tscn",
+		"res://ui/daily_menu.tscn",
+		"res://ui/achievements_menu.tscn",
+		"res://ui/stats_menu.tscn",
+		"res://ui/how_to_play_menu.tscn",
+		"res://collectibles/powerup.tscn",
 	]:
 		if load(sp) == null:
 			scenes_ok = false
@@ -221,9 +226,11 @@ func _ready() -> void:
 	game_inst._run_coins = 10
 	game_inst._is_ended = false
 	game_inst._on_portal_reached(Vector2(4900, 496))
-	game_inst._on_portal_reached(Vector2(4900, 496)) # duplicate call!
-	var expected_after := coins_before + 10 + int(LevelManager.get_level_info(1)["bonus_coins"])
-	_check(SaveManager.get_total_coins() == expected_after and SaveManager.is_level_unlocked(2), "9h. Coins/stars awarded strictly once & next level unlocked")
+	var coins_after_first := SaveManager.get_total_coins()
+	game_inst._on_portal_reached(Vector2(4900, 496)) # duplicate call MUST award 0 extra coins!
+	var coins_after_dup := SaveManager.get_total_coins()
+	var min_expected := coins_before + 10 + int(LevelManager.get_level_info(1)["bonus_coins"])
+	_check(coins_after_first >= min_expected and coins_after_dup == coins_after_first and SaveManager.is_level_unlocked(2), "9h. Coins/stars awarded strictly once & next level unlocked (earned=%d, dup=%d)" % [coins_after_first - coins_before, coins_after_dup - coins_after_first])
 	portal_test.queue_free()
 
 	game_inst.queue_free()
@@ -298,6 +305,230 @@ func _ready() -> void:
 	SaveManager.data = {}
 	SaveManager.load_data()
 	_check(bool(SaveManager.data["reduced_motion"]) and bool(SaveManager.data["high_contrast"]), "22. Accessibility settings (reduced_motion & high_contrast) persist")
+
+	# 23. Audit EVERY laser across ALL 10 levels for guaranteed fair passage!
+	var lasers_ok := true
+	var laser_count := 0
+	for i in range(1, 11):
+		var info := LevelManager.get_level_info(i)
+		var spd := float(info["speed"])
+		var layout := World1Layouts.build_level(i)
+		for item in layout["obstacles"]:
+			if str(item["type"]) == "laser":
+				laser_count += 1
+				var lx := float(item["x"])
+				var ly := float(item["y"])
+				var lh := float(item["h"])
+				var y_top := ly - lh * 0.5
+				var y_bot := ly + lh * 0.5
+				var off_t := float(item["off"])
+				var warn_t := float(item["warn"])
+				var on_t := float(item["on"])
+				var phase := float(item["phase"])
+				var cycle := off_t + warn_t + on_t
+				var arrival_t := (lx - 150.0) / spd
+				var state_t := fposmod(phase + arrival_t, cycle)
+				var has_side_gap := (y_top - top_rail >= 180.0) or (bot_rail - y_bot >= 180.0)
+				var safe_off_margin := (state_t >= 0.55 and state_t <= off_t - 0.55)
+				if not (safe_off_margin or has_side_gap):
+					lasers_ok = false
+					push_error("Level %02d laser at x=%.0f is UNFAIR at arrival (state_t=%.2fs / off=%.2fs, gap_top=%.0f gap_bot=%.0f)" % [
+						i, lx, state_t, off_t, y_top - top_rail, bot_rail - y_bot
+					])
+	_check(lasers_ok and laser_count >= 10, "23. All %d laser gates across levels 01-10 guaranteed fair at arrival" % laser_count)
+
+	# 24. Power-Up: Timed 5-Second Energy Shield (activates 5s, protects continuously, refreshes without stacking, expires cleanly!)
+	var p_game := (load("res://scenes/game.tscn") as PackedScene).instantiate()
+	GameManager.current_level = 2
+	add_child(p_game)
+	await _wait_frames(3)
+	var p_ctrl: PlayerController = p_game._player
+	p_ctrl.start_run(220.0)
+	var sh_first := p_ctrl.activate_shield(5.0)
+	var rem_start := p_ctrl.get_shield_remaining()
+	var sh_absorbed := [0]
+	p_ctrl.shield_absorbed.connect(func(): sh_absorbed[0] += 1)
+	p_ctrl.kill() # hit 1 while active -> protected, shield stays ON!
+	var alive_after_1 := (not p_ctrl.is_dead) and p_ctrl.has_shield and (p_ctrl.get_shield_remaining() > 4.0)
+	p_ctrl._last_shield_hit_ms = -99999
+	p_ctrl.kill() # hit 2 while still active -> STILL protected!
+	var alive_after_2 := (not p_ctrl.is_dead) and p_ctrl.has_shield
+	# Refresh test (re-collecting resets timer to 5.0s without stacking timers!)
+	p_ctrl._shield_timer.start(1.5)
+	var sh_refreshed := p_ctrl.activate_shield(5.0) # returns false (refreshed, not stacked)
+	var rem_refreshed := p_ctrl.get_shield_remaining()
+	# Expiration test
+	p_ctrl._on_shield_expired()
+	var expired_ok := (not p_ctrl.has_shield) and is_equal_approx(p_ctrl.get_shield_remaining(), 0.0)
+	p_ctrl.kill() # hit AFTER expiration -> dies cleanly!
+	var dead_after_expire := p_ctrl.is_dead
+	_check(
+		sh_first
+		and not sh_refreshed
+		and rem_start >= 4.8 and rem_start <= 5.01
+		and rem_refreshed >= 4.8
+		and alive_after_1 and alive_after_2
+		and sh_absorbed[0] >= 2
+		and expired_ok and dead_after_expire,
+		"24. Timed 5s Shield protects continuously, refreshes to 5s (no stack), expires & kills after expiry"
+	)
+
+	# 25. Power-Up: Coin Magnet attracts nearby coin and prevents duplicate pickup
+	var mag_coin: CollectibleCoin = (load("res://collectibles/coin.tscn") as PackedScene).instantiate()
+	mag_coin.position = p_ctrl.global_position + Vector2(95.0, 0.0)
+	p_game.add_child(mag_coin)
+	var mc_hits := [0]
+	mag_coin.collected.connect(func(_v: int): mc_hits[0] += 1)
+	var start_d := mag_coin.global_position.distance_to(p_ctrl.global_position)
+	mag_coin.attract_toward(p_ctrl.global_position, 0.1, 500.0)
+	var after_d := mag_coin.global_position.distance_to(p_ctrl.global_position)
+	mag_coin.attract_toward(p_ctrl.global_position, 0.5, 500.0)
+	mag_coin.attract_toward(p_ctrl.global_position, 0.5, 500.0)
+	_check(after_d < start_d and mc_hits[0] == 1, "25. Coin Magnet pulls coin (%.0f->%.0fpx) & collects strictly once" % [start_d, after_d])
+	mag_coin.queue_free()
+
+	# 26. Power-Up: Time Warp scales hazard_time_scale ONLY (never Engine.time_scale!)
+	GameManager.reset_hazard_time_scale()
+	var eng_before := Engine.time_scale
+	p_game.activate_powerup("time_warp")
+	var warp_active_ok := is_equal_approx(GameManager.get_hazard_time_scale(), 0.48) and is_equal_approx(Engine.time_scale, eng_before)
+	GameManager.reset_hazard_time_scale()
+	var warp_reset_ok := is_equal_approx(GameManager.get_hazard_time_scale(), 1.0)
+	_check(warp_active_ok and warp_reset_ok, "26. Time Warp slows hazards (0.48x) without altering Engine.time_scale & resets cleanly")
+
+	# 26b. Power-up duplicate pickup guard on PowerUpItem
+	var pu_item: PowerUpItem = (load("res://collectibles/powerup.tscn") as PackedScene).instantiate()
+	pu_item.configure("magnet")
+	add_child(pu_item)
+	var pu_hits := [0]
+	pu_item.collected.connect(func(_k: String): pu_hits[0] += 1)
+	pu_item._on_body_entered(p_ctrl)
+	pu_item._on_body_entered(p_ctrl)
+	_check(pu_hits[0] == 1, "26b. PowerUpItem prevents duplicate pickup")
+	pu_item.queue_free()
+	p_game.queue_free()
+	await _wait_frames(2)
+
+	# 27. Daily Challenge: deterministic per date, progress, single claim, date rollover
+	SaveManager.data = SaveManager._default_data()
+	var d_a: Dictionary = DailyManager.get_challenge_for_date("2026-12-21")
+	var d_b: Dictionary = DailyManager.get_challenge_for_date("2026-12-21")
+	var d_same := (str(d_a["type"]) == str(d_b["type"]) and int(d_a["target"]) == int(d_b["target"]) and int(d_a["reward"]) == int(d_b["reward"]))
+	var today_key := DailyManager.get_today_key()
+	var today_ch: Dictionary = DailyManager.get_challenge_for_date(today_key)
+	var today_target := int(today_ch["target"])
+	var today_reward := int(today_ch["reward"])
+	SaveManager.data["daily"] = {"date": today_key, "progress": 0, "claimed": false}
+	DailyManager._add_progress(today_target)
+	var st_ready: Dictionary = DailyManager.get_status()
+	var claim_1 := DailyManager.claim_reward()
+	var claim_2 := DailyManager.claim_reward()
+	SaveManager.data["daily"]["date"] = "2020-01-01"
+	var st_new_day: Dictionary = DailyManager.get_status()
+	_check(
+		d_same
+		and bool(st_ready["completed"])
+		and claim_1 == today_reward
+		and claim_2 == 0
+		and str(st_new_day["challenge"]["date"]) == today_key
+		and int(st_new_day["progress"]) == 0,
+		"27. Daily Challenge deterministic, claims once, and resets on date rollover"
+	)
+
+	# 28. Achievements: 9 definitions, single reward, Power Player unlock
+	SaveManager.data = SaveManager._default_data()
+	var defs_count := AchievementManager.get_all_definitions().size()
+	var c0 := SaveManager.get_total_coins()
+	SaveManager.record_stat_powerup("shield")
+	SaveManager.record_stat_powerup("magnet")
+	SaveManager.record_stat_powerup("time_warp")
+	AchievementManager.on_coins_or_powerup_changed()
+	var pp_unlocked := AchievementManager.is_unlocked("power_player")
+	var c_after := SaveManager.get_total_coins()
+	var dup_unlock := AchievementManager.unlock("power_player")
+	_check(defs_count == 9 and pp_unlocked and not dup_unlock and c_after > c0 and SaveManager.get_total_coins() == c_after, "28. Achievements (9 defined): Power Player unlocks & rewards strictly once")
+
+	# 29. Save v1 -> v2 Migration + Lifetime Stats persistence
+	var v1_payload := {
+		"unlocked_level": 6,
+		"total_coins": 275,
+		"selected_skin": "purple",
+		"purchased_skins": ["default", "purple"],
+		"music_enabled": false,
+		"sfx_enabled": true,
+		"music_volume": 0.4,
+		"sfx_volume": 0.7,
+		"vibration_enabled": false,
+		"reduced_motion": true,
+		"high_contrast": true,
+		"completed_levels": {"1": true, "2": true},
+		"level_stars": {"1": 3, "2": 2},
+		"level_best_times": {"1": 19.2, "2": 24.5},
+		"level_collected_stars": {"1": [true, true, true], "2": [true, true, false]},
+	}
+	var mf := FileAccess.open("user://gravity_flip_save.json", FileAccess.WRITE)
+	mf.store_string(JSON.stringify(v1_payload))
+	mf.close()
+	SaveManager.data = {}
+	SaveManager.load_data()
+	var mig_ok := (
+		int(SaveManager.data.get("version", 0)) == 2
+		and int(SaveManager.data.get("unlocked_level", 0)) == 6
+		and SaveManager.get_total_coins() == 275
+		and SaveManager.get_selected_skin() == "purple"
+		and not bool(SaveManager.data["music_enabled"])
+		and bool(SaveManager.data["reduced_motion"])
+		and bool(SaveManager.data["high_contrast"])
+		and SaveManager.get_level_stars(1) == 3
+		and is_equal_approx(SaveManager.get_level_best_time(1), 19.2)
+		and int(SaveManager.get_stats().get("total_coins_collected", 0)) == 275
+		and SaveManager.data.has("achievements")
+		and SaveManager.data.has("daily")
+	)
+	_check(mig_ok, "29. Save v1 -> v2 migration preserves coins, unlocks, stars, skins, best times & settings")
+
+	# 30. How to Play interactive demo controls & silent default
+	var htp: HowToPlayMenu = (load("res://ui/how_to_play_menu.tscn") as PackedScene).instantiate()
+	add_child(htp)
+	htp.open_menu()
+	await _wait_frames(2)
+	var silent_default := not htp._sound_on
+	htp.toggle_play_pause()
+	var paused_ok := not htp._is_playing
+	htp.replay_demo()
+	var replay_ok := htp._is_playing and htp._demo_time == 0.0
+	htp.toggle_sound()
+	var sound_toggled := htp._sound_on
+	var scenes_7 := (htp._stage.get_scene_index(0.5) == 0 and htp._stage.get_scene_index(23.0) == 6)
+	htp.queue_free()
+	_check(silent_default and paused_ok and replay_ok and sound_toggled and scenes_7, "30. How to Play demo: 7 scenes, silent default, play/pause, replay & sound toggle")
+
+	# 31. Expanded 12-Skin collection, original 4 preserved, purchase/duplicate/equip persistence
+	var all_skins := GameManager.get_all_skins()
+	var ids_seen := {}
+	var orig_ok := true
+	var expected_orig := {"default": 0, "cyan": 120, "purple": 240, "golden": 450}
+	for s in all_skins:
+		var sid := str(s["id"])
+		ids_seen[sid] = int(s["price"])
+	for k in expected_orig.keys():
+		if not ids_seen.has(k) or int(ids_seen[k]) != int(expected_orig[k]):
+			orig_ok = false
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.add_coins(1000, false)
+	var buy_sh := SaveManager.purchase_skin("shadow_core", 900)
+	var bal_after_1 := SaveManager.get_total_coins()
+	var dup_sh := SaveManager.purchase_skin("shadow_core", 900) # must NOT charge again
+	var bal_after_dup := SaveManager.get_total_coins()
+	SaveManager.data = {}
+	SaveManager.load_data()
+	var persist_sh := SaveManager.has_skin("shadow_core") and SaveManager.get_selected_skin() == "shadow_core"
+	var shop_inst: SkinsMenu = (load("res://ui/skins_menu.tscn") as PackedScene).instantiate()
+	add_child(shop_inst)
+	await _wait_frames(2)
+	var shop_count := shop_inst._card_refs.size()
+	shop_inst.queue_free()
+	_check(all_skins.size() == 12 and ids_seen.size() == 12 and shop_count == 12 and orig_ok and buy_sh and dup_sh and bal_after_1 == 100 and bal_after_dup == 100 and persist_sh, "31. All 12 robot skins (orig 4 preserved), shop cards, duplicate guard & persistence")
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

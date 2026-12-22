@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://gf_validate_levels"]
+
+[ext_resource type="Script" path="res://tools/validate_levels.gd" id="1_vl"]
+
+[node name="ValidateLevels" type="Node"]
+script = ExtResource("1_vl")

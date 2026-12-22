@@ -71,15 +71,18 @@ func _rebuild_collision() -> void:
 		_shapes.append(cs)
 
 func _process(delta: float) -> void:
-	_time += delta
-	_angle += spin_speed * delta
+	var dt := delta * GameManager.get_hazard_time_scale()
+	_time += dt
+	_angle += spin_speed * dt
 	rotation = _angle
 	queue_redraw()
 
 func _draw() -> void:
 	var pulse := 0.8 + 0.2 * sin(_time * 16.0)
+	var warp_on := GameManager.get_hazard_time_scale() < 0.99
+	var draw_haz := _haz_col.lerp(Color("#c084fc"), 0.50) if warp_on else _haz_col
 	# Subtle danger ring preview
-	draw_arc(Vector2.ZERO, blade_length, 0.0, TAU, 48, Color(_haz_col.r, _haz_col.g, _haz_col.b, 0.16), 1.5, true)
+	draw_arc(Vector2.ZERO, blade_length, 0.0, TAU, 48, Color(draw_haz.r, draw_haz.g, draw_haz.b, 0.22 if warp_on else 0.16), 1.5, true)
 
 	for i in range(blade_count):
 		var a := TAU * float(i) / float(blade_count)

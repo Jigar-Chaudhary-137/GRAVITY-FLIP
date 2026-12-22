@@ -6,6 +6,11 @@ extends CharacterBody2D
 
 signal died
 signal victory_reached
+signal shield_absorbed
+signal shield_activated
+signal shield_expired
+
+const SHIELD_DURATION := 5.0
 
 @export var forward_speed: float = 225.0
 @export var gravity_accel: float = 1380.0
@@ -25,6 +30,10 @@ signal victory_reached
 var is_active: bool = false
 var is_dead: bool = false
 var is_victorious: bool = false
+var has_shield: bool = false
+var invuln_timer: float = 0.0
+var _shield_timer: Timer
+var _last_shield_hit_ms: int = -99999
 var _input_held: bool = false
 var _touch_held: bool = false
 var _thrust_blend: float = 0.0
@@ -33,10 +42,21 @@ var _skin_accent: Color = Color("#00e5ff")
 
 func _ready() -> void:
 	add_to_group("player")
+	_shield_timer = Timer.new()
+	_shield_timer.name = "ShieldTimer"
+	_shield_timer.one_shot = true
+	_shield_timer.process_callback = Timer.TIMER_PROCESS_PHYSICS
+	_shield_timer.timeout.connect(_on_shield_expired)
+	add_child(_shield_timer)
 	apply_skin(SaveManager.get_selected_skin())
 	visual.set_state(RobotVisual.AnimState.IDLE)
 	velocity = Vector2.ZERO
 	_setup_particles()
+
+func get_shield_remaining() -> float:
+	if not has_shield or _shield_timer == null or _shield_timer.is_stopped():
+		return 0.0
+	return _shield_timer.time_left
 
 var _dot_texture: GradientTexture2D
 
@@ -86,13 +106,77 @@ func start_run(speed: float = 225.0) -> void:
 	is_active = true
 	is_dead = false
 	is_victorious = false
+	has_shield = false
+	invuln_timer = 0.0
+	if _shield_timer != null:
+		_shield_timer.stop()
 	if collision_shape != null:
 		collision_shape.disabled = false
 	velocity = Vector2(forward_speed, 0.0)
 	visual.set_state(RobotVisual.AnimState.FLYING)
+	visual.shield_active = false
+	visual.shield_remaining = 0.0
+	visual.shield_expire_flash = 0.0
+	visual.magnet_active = false
+	visual.warp_active = false
+	visual.damaged_flash = 0.0
+	visual.coin_flash = 0.0
 	visual.scale = Vector2.ONE
 	visual.rotation = 0.0
 	trail_particles.emitting = true
+
+func activate_shield(duration: float = SHIELD_DURATION) -> bool:
+	# Timed 5-second shield: never stacks multiple timers; re-collecting refreshes timer to 5s!
+	var was_active := has_shield
+	has_shield = true
+	if _shield_timer != null:
+		_shield_timer.start(duration)
+	visual.shield_active = true
+	visual.shield_remaining = duration
+	visual.shield_expire_flash = 0.0
+	var tw := create_tween()
+	tw.tween_property(visual, "scale", Vector2(1.16, 1.16), 0.09)
+	tw.tween_property(visual, "scale", Vector2.ONE, 0.14)
+	if not was_active:
+		shield_activated.emit()
+	return not was_active
+
+func _on_shield_expired() -> void:
+	if not has_shield:
+		return
+	has_shield = false
+	visual.shield_active = false
+	visual.shield_remaining = 0.0
+	visual.shield_expire_flash = 0.38
+	if is_active and not is_dead and not is_victorious:
+		AudioManager.play_sfx("shield_expire", 0.02, 0.65)
+	shield_expired.emit()
+
+func clear_shield() -> void:
+	has_shield = false
+	if _shield_timer != null:
+		_shield_timer.stop()
+	if visual != null:
+		visual.shield_active = false
+		visual.shield_remaining = 0.0
+
+func absorb_hit_with_shield() -> void:
+	# Protects player continuously while the 5-second timer is active (duplicate-collision throttled).
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_shield_hit_ms < 220:
+		return
+	_last_shield_hit_ms = now_ms
+	visual.damaged_flash = 0.36
+	AudioManager.play_sfx("shield_break", 0.06, 0.62)
+	AudioManager.vibrate(35)
+	var tw := create_tween()
+	tw.tween_property(visual, "scale", Vector2(1.15, 0.88), 0.05)
+	tw.tween_property(visual, "scale", Vector2.ONE, 0.12)
+	shield_absorbed.emit()
+
+func trigger_coin_flash() -> void:
+	if visual != null:
+		visual.coin_flash = 0.25
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -110,6 +194,13 @@ func _physics_process(delta: float) -> void:
 		AudioManager.set_thrust_active(false)
 		visual.set_state(RobotVisual.AnimState.IDLE)
 		return
+
+	if invuln_timer > 0.0:
+		invuln_timer = maxf(0.0, invuln_timer - delta)
+		# Subtle blink during post-shield invulnerability frames
+		visual.modulate.a = 0.55 if int(invuln_timer * 18.0) % 2 == 0 else 1.0
+	else:
+		visual.modulate.a = 1.0
 
 	var key_held := Input.is_action_pressed("thrust")
 	_input_held = key_held or _touch_held
@@ -156,10 +247,16 @@ func _physics_process(delta: float) -> void:
 	for i in range(get_slide_collision_count()):
 		var col := get_slide_collision(i)
 		var normal := col.get_normal()
-		# Gently slide off top/bottom of blocks; frontal crash kills cleanly
+		# Gently slide off top/bottom of blocks; frontal crash kills cleanly (deflects safely while Shield is active!)
 		if normal.x < -0.62:
-			kill()
-			return
+			if has_shield and get_shield_remaining() > 0.0:
+				absorb_hit_with_shield()
+				var push_dir := -1.0 if global_position.y > 496.0 else 1.0
+				velocity.y = push_dir * 290.0
+				global_position.y = clampf(global_position.y + push_dir * 18.0, min_y, max_y)
+			else:
+				kill()
+				return
 		elif absf(normal.y) > 0.7 and prev_y * normal.y < 0.0:
 			velocity.y = 0.0
 
@@ -171,11 +268,21 @@ func _physics_process(delta: float) -> void:
 	var stretch_x := 1.0 / sqrt(stretch_y)
 	visual.scale = visual.scale.lerp(Vector2(stretch_x, stretch_y), clampf(delta * 12.0, 0.0, 1.0))
 
-func kill() -> void:
+func kill(bypass_shield: bool = false) -> void:
 	if is_dead or is_victorious:
 		return
+	if has_shield:
+		visual.shield_remaining = get_shield_remaining()
+	if not bypass_shield:
+		if invuln_timer > 0.0:
+			return
+		if has_shield and get_shield_remaining() > 0.0:
+			absorb_hit_with_shield()
+			return
 	is_dead = true
 	is_active = false
+	clear_shield()
+	invuln_timer = 0.0
 	velocity = Vector2.ZERO
 	AudioManager.set_thrust_active(false)
 	AudioManager.play_sfx("crash", 0.05, 0.95)
@@ -183,6 +290,10 @@ func kill() -> void:
 	collision_shape.set_deferred("disabled", true)
 	trail_particles.emitting = false
 	thrust_particles.emitting = false
+	visual.shield_active = false
+	visual.magnet_active = false
+	visual.warp_active = false
+	visual.modulate.a = 1.0
 	visual.set_state(RobotVisual.AnimState.DEATH)
 	death_particles.restart()
 	death_particles.emitting = true
@@ -207,5 +318,13 @@ func win(portal_center: Vector2) -> void:
 	collision_shape.set_deferred("disabled", true)
 	trail_particles.emitting = false
 	thrust_particles.emitting = false
+	visual.shield_active = false
+	visual.shield_remaining = 0.0
+	if _shield_timer != null:
+		_shield_timer.stop()
+	has_shield = false
+	visual.magnet_active = false
+	visual.warp_active = false
+	visual.modulate.a = 1.0
 	visual.set_state(RobotVisual.AnimState.VICTORY)
 	victory_reached.emit()

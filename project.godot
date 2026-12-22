@@ -25,6 +25,8 @@ SaveManager="*res://systems/save_manager.gd"
 AudioManager="*res://systems/audio_manager.gd"
 LevelManager="*res://systems/level_manager.gd"
 GameManager="*res://systems/game_manager.gd"
+AchievementManager="*res://systems/achievement_manager.gd"
+DailyManager="*res://systems/daily_manager.gd"
 
 [display]
 

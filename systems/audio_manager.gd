@@ -71,6 +71,27 @@ func apply_settings() -> void:
 		if _music_player.playing:
 			_music_player.stop()
 
+const WORLD_MUSIC_PITCH := {
+	1: 1.00, 2: 1.06, 3: 0.92, 4: 0.88, 5: 1.10,
+	6: 0.96, 7: 0.84, 8: 0.94, 9: 1.12, 10: 0.90,
+}
+
+func set_world_music_pitch(world_id: int) -> void:
+	if _music_player == null:
+		return
+	var target_pitch := 1.0
+	if world_id <= 10:
+		target_pitch = float(WORLD_MUSIC_PITCH.get(world_id, 1.0))
+	elif world_id == 50:
+		target_pitch = 0.86
+	else:
+		var w := WorldThemes.get_world_id(world_id)
+		var base_p := {2: 0.94, 3: 0.98, 4: 0.88, 5: 1.08}
+		target_pitch = float(base_p.get(w, 1.0)) + float((world_id - 1) % 10) * 0.008
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(_music_player, "pitch_scale", clampf(target_pitch, 0.80, 1.18), 0.45)
+
 func start_music() -> void:
 	if _sounds.has("music") and _music_player.stream == null:
 		_music_player.stream = _sounds["music"]
@@ -127,6 +148,13 @@ func _generate_all_audio() -> void:
 	_sounds["unlock"] = _make_unlock()
 	_sounds["laser_warn"] = _make_laser_warn()
 	_sounds["transition"] = _make_transition()
+	_sounds["shield_up"] = _make_powerup_chime(523.25, 783.99, 1046.5)
+	_sounds["shield_break"] = _make_shield_break()
+	_sounds["shield_expire"] = _make_powerup_chime(659.25, 523.25, 392.0)
+	_sounds["magnet_up"] = _make_powerup_chime(440.0, 659.25, 987.77)
+	_sounds["warp_up"] = _make_warp_chime()
+	_sounds["achievement"] = _make_achievement()
+	_sounds["daily_done"] = _make_unlock()
 	_sounds["thrust"] = _make_thrust_loop()
 	_sounds["music"] = _make_synthwave_loop()
 
@@ -293,6 +321,70 @@ func _make_transition() -> AudioStreamWAV:
 		phase += TAU * freq / MIX_RATE
 		var env := sin(PI * p) * 0.42
 		arr[i] = (sin(phase) * 0.72 + sin(phase * 1.5) * 0.22) * env
+	return _build_wav(arr)
+
+func _make_powerup_chime(f1: float, f2: float, f3: float) -> AudioStreamWAV:
+	var dur := 0.42
+	var n := int(MIX_RATE * dur)
+	var arr := PackedFloat32Array()
+	arr.resize(n)
+	var notes := [f1, f2, f3]
+	var starts := [0.0, 0.06, 0.12]
+	for i in range(n):
+		var t := float(i) / MIX_RATE
+		var s := 0.0
+		for k in range(3):
+			var dt: float = t - float(starts[k])
+			if dt >= 0.0:
+				var nf: float = float(notes[k])
+				s += (sin(TAU * nf * dt) * 0.72 + sin(TAU * nf * 2.0 * dt) * 0.18) * minf(dt / 0.008, 1.0) * exp(-dt * 9.0)
+		arr[i] = s * 0.28
+	return _build_wav(arr)
+
+func _make_shield_break() -> AudioStreamWAV:
+	var dur := 0.34
+	var n := int(MIX_RATE * dur)
+	var arr := PackedFloat32Array()
+	arr.resize(n)
+	var phase := 0.0
+	for i in range(n):
+		var t := float(i) / MIX_RATE
+		var p := t / dur
+		var freq := lerpf(1040.0, 220.0, sqrt(p))
+		phase += TAU * freq / MIX_RATE
+		arr[i] = (sin(phase) * 0.65 + sin(phase * 2.5) * 0.22) * exp(-t * 10.0) * 0.55
+	return _build_wav(arr)
+
+func _make_warp_chime() -> AudioStreamWAV:
+	var dur := 0.48
+	var n := int(MIX_RATE * dur)
+	var arr := PackedFloat32Array()
+	arr.resize(n)
+	var phase := 0.0
+	for i in range(n):
+		var t := float(i) / MIX_RATE
+		var p := t / dur
+		var freq := lerpf(780.0, 240.0, p * p)
+		phase += TAU * freq / MIX_RATE
+		arr[i] = (sin(phase) * 0.72 + sin(phase * 0.5) * 0.25) * sin(PI * p) * 0.48
+	return _build_wav(arr)
+
+func _make_achievement() -> AudioStreamWAV:
+	var dur := 0.72
+	var n := int(MIX_RATE * dur)
+	var arr := PackedFloat32Array()
+	arr.resize(n)
+	var notes := [523.25, 659.25, 783.99, 1046.5]
+	var starts := [0.0, 0.07, 0.14, 0.22]
+	for i in range(n):
+		var t := float(i) / MIX_RATE
+		var s := 0.0
+		for k in range(4):
+			var dt: float = t - float(starts[k])
+			if dt >= 0.0:
+				var nf: float = float(notes[k])
+				s += (sin(TAU * nf * dt) * 0.7 + sin(TAU * nf * 2.0 * dt) * 0.2) * minf(dt / 0.01, 1.0) * exp(-dt * 5.6)
+		arr[i] = s * 0.26
 	return _build_wav(arr)
 
 func _make_thrust_loop() -> AudioStreamWAV:

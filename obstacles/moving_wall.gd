@@ -64,7 +64,8 @@ func _rebuild_collision() -> void:
 	_hazard_shape.shape = hrect
 
 func _physics_process(delta: float) -> void:
-	_time += delta * move_speed
+	var dt := delta * GameManager.get_hazard_time_scale()
+	_time += dt * move_speed
 	var t := 0.5 + 0.5 * sin(_time)
 	position = _origin + move_offset * t
 	queue_redraw()
@@ -81,7 +82,9 @@ func _draw() -> void:
 	var r := Rect2(-half, wall_size)
 
 	# Outer warning aura
-	draw_rect(r.grow(5.0), Color(accent_color.r, accent_color.g, accent_color.b, 0.14))
+	var warp_on := GameManager.get_hazard_time_scale() < 0.99
+	var frame_col := accent_color.lerp(Color("#c084fc"), 0.55) if warp_on else accent_color
+	draw_rect(r.grow(5.0), Color(frame_col.r, frame_col.g, frame_col.b, 0.18 if warp_on else 0.14))
 	# Body fill
 	draw_rect(r, _body_col)
 	# Subtle beveled inner plate
@@ -91,11 +94,11 @@ func _draw() -> void:
 	var stripe_step := 22.0
 	var y := -half.y + 10.0
 	while y < half.y - 8.0:
-		draw_line(Vector2(-half.x + 8.0, y), Vector2(half.x - 8.0, y + 8.0), Color(accent_color.r, accent_color.g, accent_color.b, 0.32), 2.5)
+		draw_line(Vector2(-half.x + 8.0, y), Vector2(half.x - 8.0, y + 8.0), Color(frame_col.r, frame_col.g, frame_col.b, 0.32), 2.5)
 		y += stripe_step
 
 	# Glowing border frame
-	draw_rect(r, accent_color, false, 2.8)
+	draw_rect(r, frame_col, false, 2.8)
 	draw_rect(r.grow(-2.0), Color(1.0, 0.78, 0.88, 0.55), false, 1.0)
 
 	# Center directional indicator core

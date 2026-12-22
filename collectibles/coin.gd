@@ -13,6 +13,23 @@ var _is_collected: bool = false
 var _time: float = 0.0
 var _base_y: float = 0.0
 var _burst: CPUParticles2D
+var _is_magnetized: bool = false
+
+func is_collected() -> bool:
+	return _is_collected
+
+func attract_toward(target_pos: Vector2, delta: float, speed: float = 490.0) -> void:
+	if _is_collected:
+		return
+	_is_magnetized = true
+	var to_target := target_pos - global_position
+	var dist := to_target.length()
+	if dist <= 18.0:
+		_collect_internal()
+		return
+	var step := minf(dist, speed * delta)
+	global_position += to_target.normalized() * step
+	_base_y = position.y
 
 func _ready() -> void:
 	collision_layer = 8
@@ -59,7 +76,8 @@ func _process(delta: float) -> void:
 	if _is_collected:
 		return
 	_time += delta
-	position.y = _base_y + sin(_time * 3.8) * 4.2
+	if not _is_magnetized:
+		position.y = _base_y + sin(_time * 3.8) * 4.2
 	queue_redraw()
 
 func _draw() -> void:
@@ -97,12 +115,17 @@ func _on_body_entered(body: Node2D) -> void:
 	if _is_collected:
 		return
 	if body is PlayerController:
-		_is_collected = true
-		set_deferred("monitoring", false)
-		AudioManager.play_sfx("coin", 0.06, 0.72)
-		_burst.restart()
-		_burst.emitting = true
-		queue_redraw()
-		collected.emit(value)
-		await get_tree().create_timer(0.45).timeout
-		queue_free()
+		_collect_internal()
+
+func _collect_internal() -> void:
+	if _is_collected:
+		return
+	_is_collected = true
+	set_deferred("monitoring", false)
+	AudioManager.play_sfx("coin", 0.06, 0.72)
+	_burst.restart()
+	_burst.emitting = true
+	queue_redraw()
+	collected.emit(value)
+	await get_tree().create_timer(0.45).timeout
+	queue_free()
