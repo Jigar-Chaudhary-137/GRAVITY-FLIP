@@ -1,7 +1,7 @@
-extends Node
+﻿extends Node
 
 ## Offline Daily Missions (3 deterministic slots) + 7-Day Login Reward Calendar
-## for GRAVITY FLIP 4.0 (Next BuildX).
+## for GRAVITY FLIP 4.0 (NextBuildX).
 ## Note: Local/offline only — no server sync or server-side anti-cheat.
 ## Tracks claimed date:slot keys and max_seen_date to resist simple device-clock rollbacks.
 

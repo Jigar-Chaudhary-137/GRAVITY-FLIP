@@ -1,7 +1,7 @@
-class_name WorldThemes
+﻿class_name WorldThemes
 extends RefCounted
 
-## Data-driven visual theme definitions for all 10 worlds of GRAVITY FLIP (Next BuildX).
+## Data-driven visual theme definitions for all 10 worlds of GRAVITY FLIP (NextBuildX).
 ## Keeps every level visually unmistakable while maintaining strong hazard/player contrast
 ## and lightweight GL Compatibility rendering.
 

@@ -44,15 +44,13 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+	UITheme.apply_extrabold_font(title, 34, Color.WHITE)
 	v.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "TAKE A BREATHER"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
+	UITheme.apply_fun_font(sub, 15, UITheme.CYAN_SOFT, true)
 	v.add_child(sub)
 
 	var spacer := Control.new()
@@ -62,7 +60,8 @@ func _build_ui() -> void:
 	var resume_btn := Button.new()
 	resume_btn.text = "RESUME"
 	resume_btn.custom_minimum_size = Vector2(0, 58)
-	resume_btn.add_theme_font_size_override("font_size", 22)
+	resume_btn.add_theme_font_size_override("font_size", 24)
+	resume_btn.add_theme_font_override("font", UITheme.get_font_extrabold())
 	UITheme.apply_hero_play_button(resume_btn)
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	v.add_child(resume_btn)
@@ -70,7 +69,8 @@ func _build_ui() -> void:
 	var restart_btn := Button.new()
 	restart_btn.text = "RESTART"
 	restart_btn.custom_minimum_size = Vector2(0, 52)
-	restart_btn.add_theme_font_size_override("font_size", 19)
+	restart_btn.add_theme_font_size_override("font_size", 20)
+	restart_btn.add_theme_font_override("font", UITheme.get_font_extrabold())
 	UITheme.apply_primary_button(restart_btn, UITheme.PURPLE)
 	restart_btn.pressed.connect(func(): restart_requested.emit())
 	v.add_child(restart_btn)
@@ -78,7 +78,8 @@ func _build_ui() -> void:
 	var menu_btn := Button.new()
 	menu_btn.text = "MAIN MENU"
 	menu_btn.custom_minimum_size = Vector2(0, 50)
-	menu_btn.add_theme_font_size_override("font_size", 17)
+	menu_btn.add_theme_font_size_override("font_size", 18)
+	menu_btn.add_theme_font_override("font", UITheme.get_font_bold())
 	UITheme.apply_secondary_button(menu_btn)
 	menu_btn.pressed.connect(func(): menu_requested.emit())
 	v.add_child(menu_btn)

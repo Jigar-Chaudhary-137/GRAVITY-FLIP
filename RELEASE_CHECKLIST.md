@@ -1,4 +1,4 @@
-# GRAVITY FLIP — Release Preparation Guide (Next BuildX)
+﻿# GRAVITY FLIP — Release Preparation Guide (NextBuildX)
 
 ## Current Environment Status
 - **Godot Engine:** `4.8.stable.official.6b1d9928d` at `C:\Users\Jigar\Downloads\Godot_v4.8\Godot_v4.8-stable_win64.exe`

@@ -1,7 +1,7 @@
-class_name RobotVisual
+﻿class_name RobotVisual
 extends Node2D
 
-## Original Next BuildX mascot robot renderer for GRAVITY FLIP.
+## Original NextBuildX mascot robot renderer for GRAVITY FLIP.
 ## Supports 6 animation states (idle, flying, thrust, falling, death, victory)
 ## and 4 unlockable skins (default, cyan, purple, golden).
 
@@ -352,6 +352,9 @@ func _draw() -> void:
 	elif anim_state == AnimState.VICTORY:
 		for ep in [eye_left, eye_right]:
 			draw_arc(ep + Vector2(0, 1.6), 3.9, PI * 1.1, PI * 1.9, 10, eye_col, 2.6, true)
+		# Adorable rosy cheeks for joyful kid-friendly mascot vibe!
+		draw_circle(visor_center + Vector2(-8.6, 4.0), 2.3, Color(1.0, 0.45, 0.68, 0.52))
+		draw_circle(visor_center + Vector2(9.2, 4.0), 2.3, Color(1.0, 0.45, 0.68, 0.52))
 	elif _is_blinking and anim_state != AnimState.THRUST:
 		for ep in [eye_left, eye_right]:
 			draw_line(ep + Vector2(-3.5, 0.5), ep + Vector2(3.5, 0.5), eye_col, 2.4, true)

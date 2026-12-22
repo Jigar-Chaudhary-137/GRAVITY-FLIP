@@ -164,12 +164,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		_player.set_touch_held(not _active_pointers.is_empty())
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_active_pointers.clear()
 		if _player != null:
 			_player.set_touch_held(false)
 		AudioManager.set_thrust_active(false)
+		if what == NOTIFICATION_APPLICATION_PAUSED:
+			AudioManager.apply_settings()
+			if AudioManager._music_player != null:
+				AudioManager._music_player.stream_paused = true
+			SaveManager.save_data()
 		if _is_running and not _is_ended and not get_tree().paused:
+			_toggle_pause()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		if AudioManager._music_player != null:
+			AudioManager._music_player.stream_paused = false
+		AudioManager.apply_settings()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if not _is_ended:
 			_toggle_pause()
 
 func _process(delta: float) -> void:

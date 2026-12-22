@@ -83,13 +83,25 @@ func _draw() -> void:
 			draw_line(c + Vector2(-r * 0.55, r * 0.78), c + Vector2(-r * 0.55, r * 0.12), col, lw * 1.4)
 			draw_line(c + Vector2(0.0, r * 0.78), c + Vector2(0.0, -r * 0.65), col, lw * 1.4)
 			draw_line(c + Vector2(r * 0.55, r * 0.78), c + Vector2(r * 0.55, -r * 0.22), col, lw * 1.4)
-		"gear": # Settings
-			draw_arc(c, r * 0.46, 0.0, TAU, 16, col, lw, true)
+		"gear": # Solid recognizable cogwheel icon with transparent center hole
+			# Thick ring body (true hollow center works on any button color!)
+			draw_arc(c, r * 0.56, 0.0, TAU, 32, col, r * 0.42, true)
+			# 8 solid rounded trapezoid gear teeth
 			for i in range(8):
 				var a := TAU * float(i) / 8.0
-				var p0 := c + Vector2(cos(a), sin(a)) * (r * 0.62)
-				var p1 := c + Vector2(cos(a), sin(a)) * (r * 0.94)
-				draw_line(p0, p1, col, lw * 1.15, true)
+				var dir := Vector2(cos(a), sin(a))
+				var perp := Vector2(-dir.y, dir.x)
+				var base_r := r * 0.62
+				var tip_r := r * 1.04
+				var bw := r * 0.21
+				var tw := r * 0.14
+				var tooth := PackedVector2Array([
+					c + dir * base_r - perp * bw,
+					c + dir * tip_r - perp * tw,
+					c + dir * tip_r + perp * tw,
+					c + dir * base_r + perp * bw,
+				])
+				draw_colored_polygon(tooth, col)
 		"gift": # Daily promo reward
 			draw_rect(Rect2(c.x - r * 0.78, c.y - r * 0.22, r * 1.56, r * 1.05), col, false, lw)
 			draw_rect(Rect2(c.x - r * 0.90, c.y - r * 0.58, r * 1.80, r * 0.36), col, false, lw)

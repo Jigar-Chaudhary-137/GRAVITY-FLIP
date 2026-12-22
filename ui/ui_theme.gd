@@ -1,7 +1,7 @@
 class_name UITheme
 extends RefCounted
 
-## Shared design tokens and programmatic UI StyleBox builders for GRAVITY FLIP (Next BuildX).
+## Shared design tokens and programmatic UI StyleBox builders for GRAVITY FLIP (NextBuildX).
 ## Keeps every screen visually cohesive without relying on default Godot theme styles.
 
 const BG_DEEP := Color("#070b1f")
@@ -90,6 +90,140 @@ static func apply_dash_primary_button(btn: Button) -> void:
 
 static func get_ui_scale_delta() -> int:
 	return 2 if float(SaveManager.data.get("ui_text_scale", 1.0)) > 1.04 else 0
+
+# ==============================================================================
+# PLAYFUL KID-FRIENDLY ARCADE DESIGN SYSTEM (Fredoka Rounded + Toy Candy UI!)
+# ==============================================================================
+const FUN_SKY_TOP := Color("#19B5FF")
+const FUN_SKY_MID := Color("#3E84FF")
+const FUN_SKY_BOT := Color("#6D5CFF")
+const FUN_NAVY := Color("#1B2452")
+const FUN_TEXT_DARK := Color("#0E1738")
+const FUN_TEXT_SOFT := Color("#2D3F6B")
+const FUN_WHITE := Color("#FFFFFF")
+const FUN_CREAM := Color("#F4F9FF")
+const FUN_GREEN := Color("#23D96B")
+const FUN_GREEN_DARK := Color("#139E4A")
+const FUN_BLUE := Color("#2EB8FF")
+const FUN_BLUE_DARK := Color("#1482C7")
+const FUN_PINK := Color("#FF5FA2")
+const FUN_PINK_DARK := Color("#C93072")
+const FUN_YELLOW := Color("#FFCC33")
+const FUN_YELLOW_DARK := Color("#CF9300")
+const FUN_PURPLE := Color("#9E6BFF")
+const FUN_PURPLE_DARK := Color("#6A38CC")
+const FUN_CYAN := Color("#20D4CE")
+const FUN_CYAN_DARK := Color("#0E9A96")
+const FUN_ORANGE := Color("#FF8C42")
+const FUN_ORANGE_DARK := Color("#C95B16")
+const FUN_RED := Color("#FF4E6D")
+const FUN_RED_DARK := Color("#BF2241")
+
+static var _nunito_semi: FontFile = null
+static var _nunito_bold: FontFile = null
+static var _nunito_extra: FontFile = null
+
+static func get_font_semibold() -> Font:
+	if _nunito_semi == null and ResourceLoader.exists("res://assets/fonts/Nunito-SemiBold.ttf"):
+		_nunito_semi = load("res://assets/fonts/Nunito-SemiBold.ttf") as FontFile
+	return _nunito_semi if _nunito_semi != null else ThemeDB.fallback_font
+
+static func get_font_bold() -> Font:
+	if _nunito_bold == null and ResourceLoader.exists("res://assets/fonts/Nunito-Bold.ttf"):
+		_nunito_bold = load("res://assets/fonts/Nunito-Bold.ttf") as FontFile
+	return _nunito_bold if _nunito_bold != null else ThemeDB.fallback_font
+
+static func get_font_extrabold() -> Font:
+	if _nunito_extra == null and ResourceLoader.exists("res://assets/fonts/Nunito-ExtraBold.ttf"):
+		_nunito_extra = load("res://assets/fonts/Nunito-ExtraBold.ttf") as FontFile
+	return _nunito_extra if _nunito_extra != null else get_font_bold()
+
+static func get_fun_font(bold: bool = true) -> Font:
+	return get_font_bold() if bold else get_font_semibold()
+
+static func apply_fun_font(ctrl: Control, font_size: int, color: Color = FUN_TEXT_DARK, bold: bool = true, shadow_col: Color = Color.TRANSPARENT, shadow_sz: int = 0) -> void:
+	var f := get_font_bold() if bold else get_font_semibold()
+	ctrl.add_theme_font_override("font", f)
+	ctrl.add_theme_font_size_override("font_size", font_size)
+	ctrl.add_theme_color_override("font_color", color)
+	ctrl.add_theme_constant_override("outline_size", 0)
+	if shadow_sz > 0 and shadow_col.a > 0.0:
+		ctrl.add_theme_color_override("font_shadow_color", Color(shadow_col.r, shadow_col.g, shadow_col.b, 0.55))
+		ctrl.add_theme_constant_override("shadow_offset_x", 0)
+		ctrl.add_theme_constant_override("shadow_offset_y", 2)
+	else:
+		ctrl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+
+static func apply_extrabold_font(ctrl: Control, font_size: int, color: Color = FUN_TEXT_DARK, shadow_col: Color = Color.TRANSPARENT, shadow_sz: int = 0) -> void:
+	ctrl.add_theme_font_override("font", get_font_extrabold())
+	ctrl.add_theme_font_size_override("font_size", font_size)
+	ctrl.add_theme_color_override("font_color", color)
+	ctrl.add_theme_constant_override("outline_size", 0)
+	if shadow_sz > 0 and shadow_col.a > 0.0:
+		ctrl.add_theme_color_override("font_shadow_color", Color(shadow_col.r, shadow_col.g, shadow_col.b, 0.58))
+		ctrl.add_theme_constant_override("shadow_offset_x", 0)
+		ctrl.add_theme_constant_override("shadow_offset_y", 3)
+	else:
+		ctrl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+
+static func make_toy_card(bg: Color = FUN_WHITE, border: Color = FUN_NAVY, radius: int = 22, bw: int = 3, bottom_bw: int = 6, pad_x: int = 16, pad_y: int = 14) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.border_width_bottom = bottom_bw
+	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.06, 0.09, 0.25, 0.22)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 5)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y + maxi(0, bottom_bw - bw)
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 1.4
+	return sb
+
+static func style_toy_button(btn: Button, fill: Color, bottom_col: Color, text_col: Color = Color.WHITE, radius: int = 20, outline_sz: int = 0) -> void:
+	var n := StyleBoxFlat.new()
+	n.bg_color = fill
+	n.border_color = bottom_col
+	n.set_border_width_all(2)
+	n.border_width_bottom = 6
+	n.set_corner_radius_all(radius)
+	n.shadow_color = Color(0.05, 0.08, 0.24, 0.24)
+	n.shadow_size = 8
+	n.shadow_offset = Vector2(0, 4)
+	n.content_margin_left = 14
+	n.content_margin_right = 14
+	n.content_margin_top = 8
+	n.content_margin_bottom = 12
+	n.anti_aliasing = true
+	n.anti_aliasing_size = 1.3
+
+	var h := n.duplicate() as StyleBoxFlat
+	h.bg_color = fill.lightened(0.09)
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = fill.darkened(0.05)
+	p.border_width_bottom = 3
+	var d := n.duplicate() as StyleBoxFlat
+	d.bg_color = Color("#CBD5E1")
+	d.border_color = Color("#94A3B8")
+
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_stylebox_override("disabled", d)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.add_theme_font_override("font", get_font_extrabold())
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", text_col)
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("font_disabled_color", Color("#475569"))
+	btn.add_theme_constant_override("outline_size", 0)
+	btn.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	attach_button_juice(btn)
 
 static func make_panel_style(
 	bg_color: Color = BG_GLASS,

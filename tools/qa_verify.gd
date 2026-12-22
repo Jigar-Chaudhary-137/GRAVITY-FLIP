@@ -1,6 +1,6 @@
-extends Node
+﻿extends Node
 
-## Comprehensive 20-point automated QA verification suite for GRAVITY FLIP (Next BuildX).
+## Comprehensive 20-point automated QA verification suite for GRAVITY FLIP (NextBuildX).
 ## Run via: godot --headless --path . res://tools/qa_verify.tscn
 
 var _passed := 0

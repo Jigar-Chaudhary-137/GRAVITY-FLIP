@@ -1,8 +1,27 @@
-@"
+# Godot 4 generated files
 .godot/
 .import/
 .export/
+
+# Exports & build outputs
 exports/
+*.apk
+*.aab
+*.exe
+*.pck
+*.zip
 *.tmp
+*.TMP
+
+# Android release signing secrets — NEVER commit these!
+*.keystore
+*.jks
+signing.properties
+keystore.properties
+upload_key*
+.env
+.env.*
+
+# OS metadata
 .DS_Store
-"@ | Out-File -Encoding utf8 .gitignore
+Thumbs.db

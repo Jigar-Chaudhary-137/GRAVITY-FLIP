@@ -1,6 +1,6 @@
-extends Node
+﻿extends Node
 
-## Offline deterministic Weekly Challenges system for GRAVITY FLIP 4.0 (Next BuildX).
+## Offline deterministic Weekly Challenges system for GRAVITY FLIP 4.0 (NextBuildX).
 ## Uses local calendar year-week key (YYYY-WXX). Zero online dependencies.
 ## Persists progress locally with single-claim protection.
 

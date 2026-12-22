@@ -1,6 +1,6 @@
 extends Control
 
-## Animated Next BuildX studio splash screen leading smoothly into the Main Menu.
+## Animated NextBuildX studio splash screen leading smoothly into the Main Menu.
 
 var _logo_holder: Control
 var _brand_lbl: Label
@@ -45,7 +45,7 @@ func _build_ui() -> void:
 	_logo_holder.add_child(mark)
 
 	_brand_lbl = Label.new()
-	_brand_lbl.text = "NEXT BUILDX"
+	_brand_lbl.text = "NextBuildX"
 	_brand_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_brand_lbl.add_theme_font_size_override("font_size", 36)
 	_brand_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)

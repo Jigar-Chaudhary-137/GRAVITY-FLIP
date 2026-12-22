@@ -1,6 +1,6 @@
-extends Node
+﻿extends Node
 
-## Central registry for all 20 Worlds and 200 playable levels in GRAVITY FLIP 3.0 (Next BuildX).
+## Central registry for all 20 Worlds and 200 playable levels in GRAVITY FLIP 3.0 (NextBuildX).
 ## World 01 (001–010) preserves every original handcrafted scene & theme verbatim.
 ## Worlds 02–20 (011–200) use rich, non-repetitive choreography via WorldExpansionLayouts.
 

@@ -40,11 +40,7 @@ func _build_ui() -> void:
 
 	_card = PanelContainer.new()
 	_card.custom_minimum_size = Vector2(486, 824)
-	var style := UITheme.make_panel_style(Color(0.052, 0.080, 0.21, 0.98), UITheme.CYAN, 26, 2, 0.62)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 18
-	style.content_margin_bottom = 16
+	var style := UITheme.make_toy_card(UITheme.FUN_WHITE, UITheme.FUN_NAVY, 26, 3, 7, 18, 16)
 	_card.add_theme_stylebox_override("panel", style)
 	center.add_child(_card)
 
@@ -58,9 +54,9 @@ func _build_ui() -> void:
 
 	var back_btn := Button.new()
 	back_btn.text = "< BACK"
-	back_btn.custom_minimum_size = Vector2(88, 38)
-	back_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.apply_secondary_button(back_btn, Color("#8ea3cc"))
+	back_btn.custom_minimum_size = Vector2(96, 40)
+	back_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.style_toy_button(back_btn, UITheme.FUN_YELLOW, UITheme.FUN_YELLOW_DARK, UITheme.FUN_NAVY, 14)
 	back_btn.pressed.connect(func():
 		_is_playing = false
 		hide()
@@ -69,15 +65,14 @@ func _build_ui() -> void:
 	hdr.add_child(back_btn)
 
 	var title := Label.new()
-	title.text = "HOW TO PLAY"
+	title.text = "HOW TO PLAY!"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+	UITheme.apply_fun_font(title, 26, UITheme.FUN_NAVY, true)
 	hdr.add_child(title)
 
 	var pad_sp := Control.new()
-	pad_sp.custom_minimum_size = Vector2(88, 0)
+	pad_sp.custom_minimum_size = Vector2(96, 0)
 	hdr.add_child(pad_sp)
 
 	# Animated In-Engine Demo Stage
@@ -191,10 +186,10 @@ func _build_ui() -> void:
 	v.add_child(demo_note)
 
 	var start_btn := Button.new()
-	start_btn.text = "START PLAYING"
-	start_btn.custom_minimum_size = Vector2(0, 56)
-	start_btn.add_theme_font_size_override("font_size", 21)
-	UITheme.apply_hero_play_button(start_btn)
+	start_btn.text = "START PLAYING!"
+	start_btn.custom_minimum_size = Vector2(0, 58)
+	start_btn.add_theme_font_size_override("font_size", 24)
+	UITheme.style_toy_button(start_btn, UITheme.FUN_GREEN, UITheme.FUN_GREEN_DARK, UITheme.FUN_TEXT_DARK, 20, 0)
 	start_btn.pressed.connect(func():
 		_is_playing = false
 		hide()
@@ -205,12 +200,7 @@ func _build_ui() -> void:
 func _make_info_card(title_text: String, body_text: String, accent: Color) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ps := UITheme.make_panel_style(Color(0.036, 0.056, 0.16, 0.94), Color(accent.r, accent.g, accent.b, 0.45), 14, 1, 0.14)
-	ps.content_margin_left = 11
-	ps.content_margin_right = 11
-	ps.content_margin_top = 10
-	ps.content_margin_bottom = 10
-	pc.add_theme_stylebox_override("panel", ps)
+	pc.add_theme_stylebox_override("panel", UITheme.make_toy_card(UITheme.FUN_CREAM, accent, 16, 2, 4, 11, 10))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
@@ -218,27 +208,20 @@ func _make_info_card(title_text: String, body_text: String, accent: Color) -> Pa
 
 	var t := Label.new()
 	t.text = title_text
-	t.add_theme_font_size_override("font_size", 13)
-	t.add_theme_color_override("font_color", accent.lightened(0.2))
+	UITheme.apply_fun_font(t, 15, accent.darkened(0.25), true)
 	vb.add_child(t)
 
 	var b := Label.new()
 	b.text = body_text
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.add_theme_font_size_override("font_size", 11)
-	b.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+	UITheme.apply_fun_font(b, 12, UITheme.FUN_NAVY, false)
 	vb.add_child(b)
 	return pc
 
 func _make_powerup_card(title_text: String, desc_text: String, accent: Color) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ps := UITheme.make_panel_style(Color(0.036, 0.056, 0.16, 0.94), Color(accent.r, accent.g, accent.b, 0.55), 14, 1, 0.16)
-	ps.content_margin_left = 8
-	ps.content_margin_right = 8
-	ps.content_margin_top = 8
-	ps.content_margin_bottom = 8
-	pc.add_theme_stylebox_override("panel", ps)
+	pc.add_theme_stylebox_override("panel", UITheme.make_toy_card(Color("#FFF8DC"), accent, 16, 2, 4, 8, 8))
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -248,15 +231,13 @@ func _make_powerup_card(title_text: String, desc_text: String, accent: Color) ->
 	var t := Label.new()
 	t.text = title_text
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 12)
-	t.add_theme_color_override("font_color", accent.lightened(0.2))
+	UITheme.apply_fun_font(t, 13, accent.darkened(0.25), true)
 	vb.add_child(t)
 
 	var d := Label.new()
 	d.text = desc_text
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	d.add_theme_font_size_override("font_size", 10)
-	d.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+	UITheme.apply_fun_font(d, 11, UITheme.FUN_TEXT_SOFT, false)
 	vb.add_child(d)
 	return pc
 
