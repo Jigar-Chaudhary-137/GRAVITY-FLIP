@@ -45,6 +45,12 @@ func _ready() -> void:
 func set_theme_id(new_id: int) -> void:
 	theme_id = new_id
 
+func set_custom_theme(custom_theme: Dictionary) -> void:
+	_theme = custom_theme.duplicate(true)
+	theme_id = clampi(int(custom_theme.get("bg_style", 1)), 1, 13)
+	_generate_world_layers()
+	queue_redraw()
+
 func _generate_world_layers() -> void:
 	if _theme.is_empty():
 		_theme = WorldThemes.get_theme(theme_id)
@@ -207,6 +213,9 @@ func _draw() -> void:
 		8: _draw_aqua_dimension()
 		9: _draw_glitch_world()
 		10: _draw_final_singularity()
+		11: _draw_candy_kingdom()
+		12: _draw_jungle_adventure()
+		13: _draw_dream_dimension()
 		_: _draw_neon_city()
 
 	_draw_particles()
@@ -763,3 +772,114 @@ func _draw_final_singularity() -> void:
 			var bh := float(b["h"]) * 0.48
 			draw_colored_polygon(PackedVector2Array([Vector2(bx, BOT_Y), Vector2(bx + bw * 0.5, BOT_Y - bh), Vector2(bx + bw, BOT_Y)]), Color("#140826"))
 			draw_line(Vector2(bx + bw * 0.5, BOT_Y - bh), Vector2(bx + bw * 0.5, BOT_Y - bh - 24.0), Color(gold.r, gold.g, gold.b, 0.25), 1.6)
+
+# ==============================================================================
+# 11: CANDY KINGDOM — Pastel sugar hills, giant lollipops & sprinkles
+# ==============================================================================
+func _draw_candy_kingdom() -> void:
+	var pink: Color = _theme["primary"]
+	var mint: Color = _theme["secondary"]
+	_draw_stars(0.45)
+
+	# Far pastel rolling frosting hills
+	var f_off := fposmod(_scroll * 0.10, 720.0)
+	for rep in range(2):
+		var bx0 := -f_off + float(rep) * 720.0
+		for i in range(4):
+			var hx := bx0 + float(i) * 190.0
+			draw_circle(Vector2(hx + 80.0, BOT_Y + 40.0), 150.0, Color("#4a1b61"))
+			draw_arc(Vector2(hx + 80.0, BOT_Y + 40.0), 150.0, PI * 1.15, PI * 1.85, 24, Color(pink.r, pink.g, pink.b, 0.26), 5.0, true)
+
+	# Mid giant candy lollipops
+	var m_off := fposmod(_scroll * 0.24, 860.0)
+	for rep in range(2):
+		var bx0 := -m_off + float(rep) * 860.0
+		for i in range(6):
+			var lx := bx0 + float(i) * 145.0 + 40.0
+			var lh := 140.0 + float((i * 43) % 120)
+			var top_p := Vector2(lx, BOT_Y - lh)
+			draw_line(Vector2(lx, BOT_Y), top_p, Color("#f8fafc", 0.42), 6.0)
+			var lc := pink if i % 2 == 0 else mint
+			draw_circle(top_p, 28.0, Color(lc.r, lc.g, lc.b, 0.36))
+			draw_arc(top_p, 20.0, _time * 0.8 + float(i), _time * 0.8 + float(i) + PI * 1.4, 16, Color(1, 1, 1, 0.45), 3.0, true)
+			draw_arc(top_p, 10.0, -_time * 1.2 + float(i), -_time * 1.2 + float(i) + PI * 1.2, 12, Color("#FFE066", 0.50), 2.5, true)
+
+# ==============================================================================
+# 12: JUNGLE ADVENTURE — Emerald canopy arches, temple vines & glowing fireflies
+# ==============================================================================
+func _draw_jungle_adventure() -> void:
+	var leaf: Color = _theme["primary"]
+	var glow: Color = _theme["secondary"]
+
+	# Soft sunlit emerald canopy shafts
+	for i in range(4):
+		var rx := fposmod(float(i) * 170.0 - _scroll * 0.08, 720.0) - 80.0
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(rx, TOP_Y), Vector2(rx + 60.0, TOP_Y),
+			Vector2(rx + 140.0, BOT_Y), Vector2(rx + 30.0, BOT_Y),
+		]), Color(glow.r, glow.g, glow.b, 0.04))
+
+	# Far lush treetops
+	var f_off := fposmod(_scroll * 0.12, 720.0)
+	for rep in range(2):
+		var bx0 := -f_off + float(rep) * 720.0
+		for b in _far_items:
+			var bx := bx0 + float(b["x"])
+			var bh := float(b["h"]) * 0.72
+			draw_rect(Rect2(bx + 18, BOT_Y - bh, 22, bh), Color("#07261a"))
+			draw_circle(Vector2(bx + 29, BOT_Y - bh), 52.0, Color("#0c3d28"))
+
+	# Hanging swaying vines from top rail
+	var m_off := fposmod(_scroll * 0.25, 860.0)
+	for rep in range(2):
+		var bx0 := -m_off + float(rep) * 860.0
+		for i in range(8):
+			var vx := bx0 + float(i) * 110.0 + 30.0
+			var vlen := 90.0 + float((i * 57) % 130)
+			var pts := PackedVector2Array()
+			for s in range(6):
+				var t := float(s) / 5.0
+				pts.append(Vector2(vx + sin(_time * 1.5 + float(i) + t * 2.5) * 10.0 * t, TOP_Y + vlen * t))
+			draw_polyline(pts, Color(leaf.r, leaf.g, leaf.b, 0.28), 3.2, true)
+			draw_circle(pts[pts.size() - 1], 4.5, Color(glow.r, glow.g, glow.b, 0.45))
+
+# ==============================================================================
+# 13: DREAM DIMENSION — Floating pastel islands, crescent moon & stardust ribbons
+# ==============================================================================
+func _draw_dream_dimension() -> void:
+	var mag: Color = _theme["primary"]
+	var cyan: Color = _theme["secondary"]
+	_draw_stars(0.75)
+
+	# Glowing dreamy crescent moon
+	var mc := Vector2(390.0, 250.0)
+	draw_circle(mc, 88.0, Color(mag.r, mag.g, mag.b, 0.08))
+	draw_circle(mc, 54.0, Color(cyan.r, cyan.g, cyan.b, 0.30))
+	draw_circle(mc + Vector2(18.0, -10.0), 48.0, _theme["sky_mid"])
+
+	# Soft flowing dreamwave ribbons
+	for band in range(2):
+		var pts := PackedVector2Array()
+		var ax := 0.0
+		while ax <= SKY_W + 24.0:
+			pts.append(Vector2(ax, (340.0 + float(band) * 230.0) + sin(ax * 0.015 + _time * 0.9 + float(band) * 2.4) * 36.0))
+			ax += 26.0
+		draw_polyline(pts, Color(mag.r if band == 0 else cyan.r, mag.g if band == 0 else cyan.g, mag.b if band == 0 else cyan.b, 0.14), 24.0, true)
+
+	# Floating pastel islands bobbing peacefully
+	var m_off := fposmod(_scroll * 0.20, 860.0)
+	for rep in range(2):
+		var bx0 := -m_off + float(rep) * 860.0
+		for i in range(5):
+			var ix := bx0 + float(i) * 175.0 + 40.0
+			var iy := 300.0 + float((i * 113) % 340) + sin(_time * 1.1 + float(i)) * 12.0
+			var iw := 88.0 + float((i * 29) % 34)
+			var isl := PackedVector2Array([
+				Vector2(ix - iw * 0.5, iy),
+				Vector2(ix + iw * 0.5, iy),
+				Vector2(ix + iw * 0.22, iy + 36.0),
+				Vector2(ix, iy + 52.0),
+				Vector2(ix - iw * 0.28, iy + 32.0),
+			])
+			draw_colored_polygon(isl, Color("#1f114d"))
+			draw_line(Vector2(ix - iw * 0.5, iy), Vector2(ix + iw * 0.5, iy), Color(cyan.r if i % 2 == 0 else mag.r, cyan.g if i % 2 == 0 else mag.g, cyan.b if i % 2 == 0 else mag.b, 0.55), 3.0)

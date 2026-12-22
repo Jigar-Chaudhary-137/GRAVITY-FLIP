@@ -41,20 +41,47 @@ var _used_shield_this_run: bool = false
 var _warp_overlay: ColorRect
 
 func _ready() -> void:
-	_level_info = LevelManager.get_level_info(GameManager.current_level)
+	if GameManager.is_daily_adventure:
+		var meta := DailyAdventureLayouts.get_level_meta(GameManager.current_daily_day)
+		_level_info = {
+			"num": int(meta["day"]),
+			"world": 0,
+			"name": str(meta["name"]),
+			"subtitle": "%s • %s" % [str(meta["code"]), str(meta["env_name"])],
+			"scene": "res://levels/world_generic.tscn",
+			"difficulty": str(meta["difficulty"]),
+			"speed": float(meta["speed"]),
+			"length": float(meta["length"]),
+			"par_time": float(meta["par_time"]),
+			"bonus_coins": 100,
+			"env_id": str(meta["env_id"]),
+			"is_daily_adventure": true,
+		}
+	else:
+		_level_info = LevelManager.get_level_info(GameManager.current_level)
 	_build_scene()
 	_start_gameplay()
 
 func _build_scene() -> void:
-	# Fixed CanvasLayer behind world holding themed 10-World parallax background
+	var is_daily := bool(_level_info.get("is_daily_adventure", false))
 	var level_num := int(_level_info["num"])
 	var theme := WorldThemes.get_theme(level_num)
+	if is_daily:
+		theme = EnvironmentCatalog.build_theme_override(str(_level_info["env_id"]), WorldThemes.get_theme(1))
+	else:
+		var sel_env := SaveManager.get_selected_environment()
+		if sel_env != "campaign_default" and EnvironmentCatalog != null:
+			theme = EnvironmentCatalog.build_theme_override(sel_env, theme)
+
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
 	add_child(bg_layer)
 	_bg = NeonBackground.new()
 	_bg.use_manual_scroll = true
-	_bg.theme_id = level_num
+	if is_daily or SaveManager.get_selected_environment() != "campaign_default":
+		_bg.set_custom_theme(theme)
+	else:
+		_bg.theme_id = level_num
 	bg_layer.add_child(_bg)
 
 	# Load the handcrafted or expansion level scene
@@ -62,6 +89,8 @@ func _build_scene() -> void:
 	var packed := load(level_path) as PackedScene
 	_level = packed.instantiate() as BaseLevel
 	_level.level_number = level_num
+	_level.is_daily_mode = is_daily
+	_level.daily_day_number = level_num if is_daily else 1
 	add_child(_level)
 	_level.star_collected.connect(_on_star_collected)
 	_level.coin_collected.connect(_on_coin_collected)
@@ -94,10 +123,15 @@ func _build_scene() -> void:
 	# UI Layers
 	_hud = HUD_SCENE.instantiate() as GameHUD
 	add_child(_hud)
-	_hud.setup_level(level_num, theme)
+	if is_daily:
+		_hud.setup_level(level_num, theme, "DAY %03d" % level_num, str(_level_info["name"]))
+	else:
+		_hud.setup_level(level_num, theme)
 	_hud.pause_pressed.connect(_toggle_pause)
 	var w_id := WorldThemes.get_world_id(level_num)
-	if w_id > 1 and not SaveManager.has_seen_world_intro(w_id):
+	if is_daily:
+		_show_world_intro_banner(level_num, theme)
+	elif w_id > 1 and not SaveManager.has_seen_world_intro(w_id):
 		SaveManager.mark_world_intro_seen(w_id)
 		_show_new_world_intro(w_id, theme)
 	else:
@@ -342,11 +376,21 @@ func _on_portal_reached(_portal_pos: Vector2) -> void:
 			earned_rating += 1
 
 	var level_num := int(_level_info["num"])
+	var is_daily := bool(_level_info.get("is_daily_adventure", false))
+	SaveManager.record_stat_playtime(_run_time)
+
+	if is_daily:
+		var dres := DailyAdventureManager.record_daily_completion(level_num, _run_time, stars_count, _run_coins, _died_in_session)
+		var ztw_d := create_tween()
+		ztw_d.tween_property(_camera, "zoom", Vector2(1.06, 1.06), 0.35).set_ease(Tween.EASE_OUT)
+		await get_tree().create_timer(0.55).timeout
+		_complete_menu.show_daily_results(_level_info, dres, _run_time)
+		return
+
 	var first_clear := not SaveManager.is_level_completed(level_num)
 	var bonus := int(_level_info["bonus_coins"]) if first_clear else 5
 	var total_earned := _run_coins + bonus
 
-	SaveManager.record_stat_playtime(_run_time)
 	var result := SaveManager.record_level_completion(level_num, _run_time, _run_stars, criteria, total_earned)
 	DailyManager.on_run_survived(_run_time)
 	DailyManager.on_level_completed(earned_rating, _died_in_session, _used_shield_this_run)
@@ -418,7 +462,10 @@ func _show_world_intro_banner(level_num: int, theme: Dictionary) -> void:
 
 	var top_lbl := Label.new()
 	var disp_title := str(_level_info.get("name", theme["title"]))
-	top_lbl.text = "LEVEL %02d  •  %s" % [level_num, disp_title]
+	if bool(_level_info.get("is_daily_adventure", false)):
+		top_lbl.text = "DAY %03d  •  %s" % [level_num, disp_title]
+	else:
+		top_lbl.text = "LEVEL %02d  •  %s" % [level_num, disp_title]
 	top_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_lbl.add_theme_font_size_override("font_size", 18)
 	top_lbl.add_theme_color_override("font_color", p_col.lightened(0.25))

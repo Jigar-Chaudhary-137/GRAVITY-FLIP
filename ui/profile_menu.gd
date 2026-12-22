@@ -7,8 +7,11 @@ signal closed
 signal weekly_requested
 
 var _card: PanelContainer
+var _avatar_box: Panel
 var _avatar_robot: RobotVisual
 var _name_input: LineEdit
+var _badge_lbl: Label
+var _bg_ctrl: FunBackdrop
 var _level_lbl: Label
 var _xp_lbl: Label
 var _xp_fill: ColorRect
@@ -23,6 +26,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var bg := FunBackdrop.new()
 	add_child(bg)
+	_bg_ctrl = bg
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -62,6 +66,7 @@ func _build_ui() -> void:
 	av_st.set_corner_radius_all(52)
 	av_box.add_theme_stylebox_override("panel", av_st)
 	av_cc.add_child(av_box)
+	_avatar_box = av_box
 	var av_c := Control.new()
 	av_c.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	av_c.position = Vector2(0, -4)
@@ -87,6 +92,11 @@ func _build_ui() -> void:
 	_level_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.apply_fun_font(_level_lbl, 19, UITheme.FUN_BLUE_DARK, true)
 	v.add_child(_level_lbl)
+
+	_badge_lbl = Label.new()
+	_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_extrabold_font(_badge_lbl, 12, UITheme.FUN_ORANGE_DARK)
+	v.add_child(_badge_lbl)
 
 	var track := ColorRect.new()
 	track.custom_minimum_size = Vector2(0, 14)
@@ -150,6 +160,31 @@ func _refresh() -> void:
 	_xp_fill.anchor_right = clampf(float(lv_info["ratio"]), 0.04, 1.0)
 	_xp_lbl.text = "%d / %d XP to Level %d" % [int(lv_info["xp_in_level"]), int(lv_info["xp_needed"]), int(lv_info["level"]) + 1]
 	_avatar_robot.set_skin(SaveManager.get_selected_skin())
+	_apply_profile_cosmetics()
+
+func _apply_profile_cosmetics() -> void:
+	if CosmeticCatalog == null:
+		return
+	var fr := CosmeticCatalog.get_item(SaveManager.get_equipped_cosmetic("profile_frame"))
+	if _avatar_box != null and not fr.is_empty():
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#1B2A6B")
+		st.border_color = fr["primary"]
+		st.set_border_width_all(5 if str(fr.get("style", "")) != "default" else 4)
+		st.set_corner_radius_all(52)
+		_avatar_box.add_theme_stylebox_override("panel", st)
+	var np := CosmeticCatalog.get_item(SaveManager.get_equipped_cosmetic("profile_nameplate"))
+	if _name_input != null and not np.is_empty():
+		_name_input.add_theme_stylebox_override("normal", UITheme.make_toy_card(np["primary"], np["secondary"], 14, 2, 4, 10, 6))
+		var is_dark := (np["primary"] as Color).get_luminance() < 0.35
+		_name_input.add_theme_color_override("font_color", Color.WHITE if is_dark else UITheme.FUN_NAVY)
+	var bd := CosmeticCatalog.get_item(SaveManager.get_equipped_cosmetic("profile_badge"))
+	if _badge_lbl != null and not bd.is_empty():
+		_badge_lbl.text = "BADGE: %s" % str(bd.get("label", "PILOT"))
+		_badge_lbl.add_theme_color_override("font_color", bd["primary"] if (bd["primary"] as Color).get_luminance() < 0.7 else UITheme.FUN_ORANGE_DARK)
+	var pbg := CosmeticCatalog.get_item(SaveManager.get_equipped_cosmetic("profile_bg"))
+	if _bg_ctrl != null and not pbg.is_empty():
+		_bg_ctrl.set_palette(pbg["primary"], pbg.get("mid", pbg["primary"]), pbg["secondary"])
 
 	for c in _grid.get_children():
 		c.queue_free()

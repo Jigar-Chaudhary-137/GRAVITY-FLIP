@@ -24,6 +24,14 @@ func apply_theme(theme: Dictionary) -> void:
 	_col_a = theme.get("portal_a", _col_a)
 	_col_b = theme.get("portal_b", _col_b)
 	_col_c = theme.get("portal_c", _col_c)
+	# Apply player's equipped Coin Shop Portal Skin (strictly visual!)
+	if SaveManager != null and CosmeticCatalog != null:
+		var p_id := SaveManager.get_equipped_cosmetic("portal")
+		var p_item := CosmeticCatalog.get_item(p_id)
+		if not p_item.is_empty() and str(p_item.get("style", "default")) != "default":
+			_col_a = p_item.get("primary", _col_a)
+			_col_b = p_item.get("secondary", _col_b)
+			_col_c = p_item.get("col_c", _col_c)
 	queue_redraw()
 
 func get_visual_radius() -> float:

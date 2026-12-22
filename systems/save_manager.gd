@@ -8,7 +8,8 @@ signal data_changed
 
 const SAVE_PATH := "user://gravity_flip_save.json"
 const SAVE_TMP_PATH := "user://gravity_flip_save.json.tmp"
-const SAVE_VERSION := 5
+const SAVE_BAK_PATH := "user://gravity_flip_save.json.bak"
+const SAVE_VERSION := 6
 const TOTAL_LEVELS := 200
 const TOTAL_WORLDS := 20
 
@@ -64,6 +65,38 @@ func _default_weekly() -> Dictionary:
 		"claimed_keys": [],
 	}
 
+func _default_daily_adventures() -> Dictionary:
+	return {
+		"history": {},
+		"current_streak": 0,
+		"longest_streak": 0,
+		"last_completed_date": "",
+		"max_seen_date": "",
+		"total_completed": 0,
+		"claimed_rewards": {},
+		"perfect_count": 0,
+		"milestones": {},
+	}
+
+func _default_equipped_cosmetics() -> Dictionary:
+	return CosmeticCatalog.get_default_equipped() if CosmeticCatalog != null else {
+		"hat": "none", "glasses": "none", "antenna": "none", "face": "none",
+		"shoulder": "none", "ornament": "none",
+		"trail": "trail_default", "flip": "flip_default", "portal": "portal_default",
+		"victory": "victory_default",
+		"profile_frame": "pframe_default", "profile_nameplate": "pname_default",
+		"profile_badge": "pbadge_default", "profile_bg": "pbg_default",
+		"menu_theme": "mtheme_default",
+	}
+
+func _default_owned_cosmetics() -> Array[String]:
+	if CosmeticCatalog != null:
+		return CosmeticCatalog.get_default_owned()
+	return [
+		"trail_default", "flip_default", "portal_default", "victory_default",
+		"pframe_default", "pname_default", "pbadge_default", "pbg_default", "mtheme_default",
+	]
+
 func _default_data() -> Dictionary:
 	var completed := {}
 	var stars := {}
@@ -113,6 +146,12 @@ func _default_data() -> Dictionary:
 		"login_rewards": _default_login_rewards(),
 		"weekly": _default_weekly(),
 		"seen_world_intros": {"1": true},
+		"purchased_cosmetics": _default_owned_cosmetics(),
+		"equipped_cosmetics": _default_equipped_cosmetics(),
+		"owned_environments": ["env_neon_city"],
+		"selected_environment": "campaign_default",
+		"daily_adventures": _default_daily_adventures(),
+		"shop_purchase_count": 0,
 	}
 
 func load_data() -> void:
@@ -324,6 +363,70 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 			if bool(raw_intros[k]):
 				intros[str(k)] = true
 	out["seen_world_intros"] = intros
+
+	# v6: Cosmetics (all defaults always owned, zero duplicate entries)
+	var def_cos := _default_owned_cosmetics()
+	var clean_cos: Array[String] = []
+	for d_id in def_cos:
+		if not clean_cos.has(d_id):
+			clean_cos.append(d_id)
+	var raw_cos: Variant = raw.get("purchased_cosmetics", [])
+	if typeof(raw_cos) == TYPE_ARRAY:
+		for cid in (raw_cos as Array):
+			var cs := str(cid)
+			if not cs.is_empty() and not clean_cos.has(cs):
+				clean_cos.append(cs)
+	out["purchased_cosmetics"] = clean_cos
+
+	var eq_cos := _default_equipped_cosmetics()
+	var raw_eq: Variant = raw.get("equipped_cosmetics", {})
+	if typeof(raw_eq) == TYPE_DICTIONARY:
+		for slot in eq_cos.keys():
+			var chosen := str((raw_eq as Dictionary).get(slot, eq_cos[slot]))
+			if chosen == "none" or clean_cos.has(chosen):
+				eq_cos[slot] = chosen
+	out["equipped_cosmetics"] = eq_cos
+
+	# v6: Environments (Neon City default unlocked, campaign_default keeps world identity)
+	var clean_envs: Array[String] = ["env_neon_city"]
+	var raw_envs: Variant = raw.get("owned_environments", [])
+	if typeof(raw_envs) == TYPE_ARRAY:
+		for eid in (raw_envs as Array):
+			var es := str(eid)
+			if not es.is_empty() and not clean_envs.has(es):
+				clean_envs.append(es)
+	out["owned_environments"] = clean_envs
+	var sel_env := str(raw.get("selected_environment", "campaign_default"))
+	if sel_env != "campaign_default" and not clean_envs.has(sel_env):
+		sel_env = "campaign_default"
+	out["selected_environment"] = sel_env
+
+	# v6: Daily Adventure records (365-day independent mode)
+	var da := _default_daily_adventures()
+	var raw_da: Variant = raw.get("daily_adventures", {})
+	if typeof(raw_da) == TYPE_DICTIONARY:
+		var rda: Dictionary = raw_da
+		da["current_streak"] = maxi(0, int(rda.get("current_streak", 0)))
+		da["longest_streak"] = maxi(int(da["current_streak"]), int(rda.get("longest_streak", 0)))
+		da["last_completed_date"] = str(rda.get("last_completed_date", ""))
+		da["max_seen_date"] = str(rda.get("max_seen_date", da["last_completed_date"]))
+		da["total_completed"] = maxi(0, int(rda.get("total_completed", 0)))
+		da["perfect_count"] = maxi(0, int(rda.get("perfect_count", 0)))
+		var rh: Variant = rda.get("history", {})
+		if typeof(rh) == TYPE_DICTIONARY:
+			da["history"] = (rh as Dictionary).duplicate(true)
+		var rcr: Variant = rda.get("claimed_rewards", {})
+		if typeof(rcr) == TYPE_DICTIONARY:
+			da["claimed_rewards"] = (rcr as Dictionary).duplicate(true)
+		var rms: Variant = rda.get("milestones", {})
+		if typeof(rms) == TYPE_DICTIONARY:
+			da["milestones"] = (rms as Dictionary).duplicate(true)
+		if int(da["total_completed"]) < (da["history"] as Dictionary).size():
+			da["total_completed"] = (da["history"] as Dictionary).size()
+	out["daily_adventures"] = da
+
+	var computed_bought := maxi(0, clean_cos.size() - def_cos.size()) + maxi(0, clean_envs.size() - 1)
+	out["shop_purchase_count"] = maxi(int(raw.get("shop_purchase_count", 0)), computed_bought)
 	return out
 
 func save_data() -> void:
@@ -338,8 +441,10 @@ func save_data() -> void:
 
 	var abs_tmp := ProjectSettings.globalize_path(SAVE_TMP_PATH)
 	var abs_dst := ProjectSettings.globalize_path(SAVE_PATH)
+	var abs_bak := ProjectSettings.globalize_path(SAVE_BAK_PATH)
 	if FileAccess.file_exists(SAVE_TMP_PATH):
 		if FileAccess.file_exists(SAVE_PATH):
+			DirAccess.copy_absolute(abs_dst, abs_bak)
 			DirAccess.remove_absolute(abs_dst)
 		var ren_err := DirAccess.rename_absolute(abs_tmp, abs_dst)
 		if ren_err != OK:
@@ -682,4 +787,143 @@ func get_save_summary() -> Dictionary:
 		"levels_cleared": get_completed_level_count(),
 		"stars": get_total_stars(),
 		"skins": get_owned_skin_count(),
+		"cosmetics": get_purchased_cosmetic_count(),
+		"environments": get_owned_environment_count(),
+		"daily_adventures_completed": int(get_daily_adventures_data().get("total_completed", 0)),
 	}
+
+# ==============================================================================
+# v6: COIN SHOP COSMETICS API (Duplicate-safe, immediate save, restore-safe)
+# ==============================================================================
+func _ensure_cosmetic_fields() -> void:
+	if not data.has("purchased_cosmetics") or typeof(data["purchased_cosmetics"]) != TYPE_ARRAY:
+		data["purchased_cosmetics"] = _default_owned_cosmetics()
+	if not data.has("equipped_cosmetics") or typeof(data["equipped_cosmetics"]) != TYPE_DICTIONARY:
+		data["equipped_cosmetics"] = _default_equipped_cosmetics()
+
+func has_cosmetic(item_id: String) -> bool:
+	_ensure_cosmetic_fields()
+	if item_id == "none":
+		return true
+	return (data["purchased_cosmetics"] as Array).has(item_id)
+
+func get_purchased_cosmetic_count() -> int:
+	_ensure_cosmetic_fields()
+	var defaults := _default_owned_cosmetics()
+	var count := 0
+	for cid in (data["purchased_cosmetics"] as Array):
+		if not defaults.has(str(cid)):
+			count += 1
+	return count
+
+func get_total_shop_purchases() -> int:
+	return get_purchased_cosmetic_count() + maxi(0, get_owned_environment_count() - 1)
+
+func has_owned_legendary_item() -> bool:
+	_ensure_cosmetic_fields()
+	if CosmeticCatalog != null:
+		for cid in (data["purchased_cosmetics"] as Array):
+			var info := CosmeticCatalog.get_item(str(cid))
+			if str(info.get("tier", "")) == "LEGENDARY":
+				return true
+	if EnvironmentCatalog != null:
+		for eid in get_owned_environments():
+			var env := EnvironmentCatalog.get_environment(str(eid))
+			if str(env.get("tier", "")) == "LEGENDARY":
+				return true
+	return false
+
+func purchase_cosmetic(item_id: String, price: int, slot: String = "") -> bool:
+	_ensure_cosmetic_fields()
+	if item_id.is_empty() or price < 0:
+		return false
+	# Strict duplicate-purchase protection: never subtract coins twice!
+	if has_cosmetic(item_id):
+		return false
+	if not spend_coins(price):
+		return false
+	(data["purchased_cosmetics"] as Array).append(item_id)
+	if not slot.is_empty():
+		data["equipped_cosmetics"][slot] = item_id
+	data["shop_purchase_count"] = maxi(int(data.get("shop_purchase_count", 0)) + 1, get_total_shop_purchases())
+	save_data()
+	return true
+
+func equip_cosmetic(slot: String, item_id: String) -> bool:
+	_ensure_cosmetic_fields()
+	if slot.is_empty():
+		return false
+	if item_id != "none" and not has_cosmetic(item_id):
+		return false
+	data["equipped_cosmetics"][slot] = item_id
+	save_data()
+	return true
+
+func unequip_cosmetic(slot: String) -> void:
+	_ensure_cosmetic_fields()
+	var defaults := _default_equipped_cosmetics()
+	data["equipped_cosmetics"][slot] = str(defaults.get(slot, "none"))
+	save_data()
+
+func get_equipped_cosmetic(slot: String) -> String:
+	_ensure_cosmetic_fields()
+	var defaults := _default_equipped_cosmetics()
+	return str((data["equipped_cosmetics"] as Dictionary).get(slot, defaults.get(slot, "none")))
+
+# ==============================================================================
+# v6: ENVIRONMENT COLLECTION API (Strictly Cosmetic!)
+# ==============================================================================
+func _ensure_env_fields() -> void:
+	if not data.has("owned_environments") or typeof(data["owned_environments"]) != TYPE_ARRAY:
+		data["owned_environments"] = ["env_neon_city"]
+	if not data.has("selected_environment"):
+		data["selected_environment"] = "campaign_default"
+
+func get_owned_environments() -> Array:
+	_ensure_env_fields()
+	return data["owned_environments"]
+
+func has_environment(env_id: String) -> bool:
+	_ensure_env_fields()
+	return env_id == "campaign_default" or (data["owned_environments"] as Array).has(env_id)
+
+func get_owned_environment_count() -> int:
+	_ensure_env_fields()
+	return (data["owned_environments"] as Array).size()
+
+func get_selected_environment() -> String:
+	_ensure_env_fields()
+	var sel := str(data.get("selected_environment", "campaign_default"))
+	if sel != "campaign_default" and not has_environment(sel):
+		return "campaign_default"
+	return sel
+
+func purchase_environment(env_id: String, price: int) -> bool:
+	_ensure_env_fields()
+	if env_id.is_empty() or env_id == "campaign_default" or price < 0:
+		return false
+	if has_environment(env_id):
+		return false
+	if not spend_coins(price):
+		return false
+	(data["owned_environments"] as Array).append(env_id)
+	data["selected_environment"] = env_id
+	data["shop_purchase_count"] = maxi(int(data.get("shop_purchase_count", 0)) + 1, get_total_shop_purchases())
+	save_data()
+	return true
+
+func select_environment(env_id: String) -> bool:
+	_ensure_env_fields()
+	if not has_environment(env_id):
+		return false
+	data["selected_environment"] = env_id
+	save_data()
+	return true
+
+# ==============================================================================
+# v6: DAILY ADVENTURES DATA ACCESSOR
+# ==============================================================================
+func get_daily_adventures_data() -> Dictionary:
+	if not data.has("daily_adventures") or typeof(data["daily_adventures"]) != TYPE_DICTIONARY:
+		data["daily_adventures"] = _default_daily_adventures()
+	return data["daily_adventures"]

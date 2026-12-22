@@ -17,6 +17,9 @@ const STATS_SCENE := preload("res://ui/stats_menu.tscn")
 const HOWTO_SCENE := preload("res://ui/how_to_play_menu.tscn")
 const PROFILE_SCENE := preload("res://ui/profile_menu.tscn")
 const WEEKLY_SCENE := preload("res://ui/weekly_menu.tscn")
+const COIN_SHOP_SCENE := preload("res://ui/coin_shop_menu.tscn")
+const ENV_SCENE := preload("res://ui/environments_menu.tscn")
+const DAILY_ADV_SCENE := preload("res://ui/daily_adventure_menu.tscn")
 
 var _coin_lbl: Label
 var _pilot_name_lbl: Label
@@ -34,6 +37,10 @@ var _stats_menu: StatsMenu
 var _howto_menu: HowToPlayMenu
 var _profile_menu: ProfileMenu
 var _weekly_menu: WeeklyMenu
+var _coin_shop_menu: CoinShopMenu
+var _env_menu: EnvironmentsMenu
+var _daily_adv_menu: DailyAdventureMenu
+var _backdrop: FunBackdrop
 var _safe_margin: MarginContainer
 
 func _ready() -> void:
@@ -53,15 +60,17 @@ func _notification(what: int) -> void:
 		AudioManager.apply_settings()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# Close whichever modal is open instead of abruptly closing the app!
-		for modal in [_skins_menu, _settings_menu, _daily_menu, _weekly_menu, _profile_menu, _achievements_menu, _stats_menu, _howto_menu]:
+		for modal in [_coin_shop_menu, _env_menu, _daily_adv_menu, _skins_menu, _settings_menu, _daily_menu, _weekly_menu, _profile_menu, _achievements_menu, _stats_menu, _howto_menu]:
 			if modal != null and modal.visible:
 				modal.hide()
 				return
 
 func _build_ui() -> void:
-	# Playful sunny sky with drifting fluffy clouds, twinkling stars & bubbles!
+	# Playful sky synced with the player's equipped Menu Theme!
 	var bg := FunBackdrop.new()
+	bg.respect_menu_theme = true
 	add_child(bg)
+	_backdrop = bg
 
 	var root_vb := VBoxContainer.new()
 	root_vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -285,11 +294,13 @@ func _build_ui() -> void:
 	content.add_child(grid)
 
 	grid.add_child(_make_fun_card("worlds", "globe", "WORLDS", "20 Adventures", UITheme.FUN_BLUE, UITheme.FUN_BLUE_DARK, UITheme.FUN_TEXT_DARK, func(): GameManager.go_to_level_select()))
+	grid.add_child(_make_fun_card("shop", "gift", "COIN SHOP", "Cosmetics!", UITheme.FUN_ORANGE, UITheme.FUN_ORANGE_DARK, UITheme.FUN_TEXT_DARK, func(): _coin_shop_menu.open_menu()))
+	grid.add_child(_make_fun_card("daily_adv", "calendar", "DAILY 365", "Today's Level", UITheme.FUN_GREEN, UITheme.FUN_GREEN_DARK, UITheme.FUN_TEXT_DARK, func(): _daily_adv_menu.open_menu()))
+	grid.add_child(_make_fun_card("envs", "globe", "SCENERY", "10 Themes", UITheme.FUN_CYAN, UITheme.FUN_CYAN_DARK, UITheme.FUN_TEXT_DARK, func(): _env_menu.open_menu()))
 	grid.add_child(_make_fun_card("skins", "skin", "ROBOT SKINS", "1 / 50 Toys", UITheme.FUN_PINK, UITheme.FUN_PINK_DARK, UITheme.FUN_TEXT_DARK, func(): _skins_menu.open_menu()))
-	grid.add_child(_make_fun_card("daily", "gift", "DAILY REWARDS", "Free Gifts!", UITheme.FUN_YELLOW, UITheme.FUN_YELLOW_DARK, UITheme.FUN_TEXT_DARK, func(): _daily_menu.open_menu()))
-	grid.add_child(_make_fun_card("ach", "trophy", "BADGES", "0 / 18 Won", UITheme.FUN_PURPLE, UITheme.FUN_PURPLE_DARK, UITheme.FUN_TEXT_DARK, func(): _achievements_menu.open_menu()))
-	grid.add_child(_make_fun_card("howto", "book", "HOW TO PLAY", "Quick Guide", UITheme.FUN_CYAN, UITheme.FUN_CYAN_DARK, UITheme.FUN_TEXT_DARK, func(): _howto_menu.open_menu()))
-	grid.add_child(_make_fun_card("stats", "chart", "MY STATS", "0 / 200 Done", UITheme.FUN_ORANGE, UITheme.FUN_ORANGE_DARK, UITheme.FUN_TEXT_DARK, func(): _stats_menu.open_menu()))
+	grid.add_child(_make_fun_card("daily", "gift", "DAILY GIFTS", "Free Gifts!", UITheme.FUN_YELLOW, UITheme.FUN_YELLOW_DARK, UITheme.FUN_TEXT_DARK, func(): _daily_menu.open_menu()))
+	grid.add_child(_make_fun_card("ach", "trophy", "BADGES", "0 / 28 Won", UITheme.FUN_PURPLE, UITheme.FUN_PURPLE_DARK, UITheme.FUN_TEXT_DARK, func(): _achievements_menu.open_menu()))
+	grid.add_child(_make_fun_card("stats", "chart", "MY STATS", "0 / 200 Done", UITheme.FUN_BLUE, UITheme.FUN_BLUE_DARK, UITheme.FUN_TEXT_DARK, func(): _stats_menu.open_menu()))
 
 	# ------------------------------------------------------------------
 	# SIMPLE BOTTOM NAVIGATION: HOME | PROFILE | SETTINGS
@@ -356,6 +367,22 @@ func _build_ui() -> void:
 	add_child(_howto_menu)
 	_howto_menu.start_playing_requested.connect(func():
 		GameManager.start_level(int(SaveManager.data["unlocked_level"]))
+	)
+
+	_coin_shop_menu = COIN_SHOP_SCENE.instantiate()
+	add_child(_coin_shop_menu)
+	_coin_shop_menu.cosmetic_changed.connect(_refresh_all)
+	_coin_shop_menu.skins_requested.connect(func(): _skins_menu.open_menu())
+	_coin_shop_menu.environments_requested.connect(func(): _env_menu.open_menu())
+
+	_env_menu = ENV_SCENE.instantiate()
+	add_child(_env_menu)
+	_env_menu.environment_changed.connect(_refresh_all)
+
+	_daily_adv_menu = DAILY_ADV_SCENE.instantiate()
+	add_child(_daily_adv_menu)
+	_daily_adv_menu.play_daily_requested.connect(func(day_num: int):
+		GameManager.start_daily_adventure(day_num)
 	)
 
 func _bounce_mascot() -> void:
@@ -495,6 +522,20 @@ func _refresh_all() -> void:
 	if _nav_sub_lbls.has("daily"):
 		var dl := _nav_sub_lbls["daily"] as Label
 		dl.text = "Gift Ready!" if (claim_cnt > 0 or login_ready) else ("%d / 3 Done" % int(ds.get("done_count", 0)))
+	if _nav_sub_lbls.has("daily_adv"):
+		var das := DailyAdventureManager.get_today_status()
+		var dal := _nav_sub_lbls["daily_adv"] as Label
+		dal.text = "DAY %03d ✓" % int(das["day"]) if bool(das["completed"]) else "DAY %03d" % int(das["day"])
+	if _nav_sub_lbls.has("envs"):
+		(_nav_sub_lbls["envs"] as Label).text = "%d / %d Owned" % [SaveManager.get_owned_environment_count(), EnvironmentCatalog.get_environment_count()]
+	if _nav_sub_lbls.has("shop"):
+		(_nav_sub_lbls["shop"] as Label).text = "%d Owned" % SaveManager.get_purchased_cosmetic_count()
+	if _backdrop != null:
+		_backdrop.apply_equipped_menu_theme()
+	if _hero_robot != null:
+		_hero_robot.queue_redraw()
+	if _avatar_robot != null:
+		_avatar_robot.queue_redraw()
 
 func _count_unlocked_worlds() -> int:
 	var c := 0

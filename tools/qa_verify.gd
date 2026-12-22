@@ -1,4 +1,4 @@
-﻿extends Node
+extends Node
 
 ## Comprehensive 20-point automated QA verification suite for GRAVITY FLIP (NextBuildX).
 ## Run via: godot --headless --path . res://tools/qa_verify.tscn
@@ -96,6 +96,10 @@ func _ready() -> void:
 		"res://ui/how_to_play_menu.tscn",
 		"res://ui/profile_menu.tscn",
 		"res://ui/weekly_menu.tscn",
+		"res://ui/coin_shop_menu.tscn",
+		"res://ui/environments_menu.tscn",
+		"res://ui/daily_adventure_menu.tscn",
+		"res://obstacles/gravity_gate.tscn",
 		"res://collectibles/powerup.tscn",
 	]:
 		if load(sp) == null:
@@ -461,7 +465,7 @@ func _ready() -> void:
 	var omega_ok: bool = AchievementManager.is_unlocked("omega_champion") and SaveManager.has_skin("omega_core") and SaveManager.has_skin("stellar_x")
 	var ach_date_ok: bool = not AchievementManager.get_unlock_date("omega_champion").is_empty()
 	var cats_ok: bool = AchievementManager.get_categories().size() >= 6
-	_check(defs_count == 18 and pp_unlocked and not dup_unlock and omega_ok and ach_date_ok and cats_ok and c_after > c0, "28. Achievements (18, 6 cats, unlock dates): Power Player + Omega Champion & reward skins verified")
+	_check(defs_count == 28 and pp_unlocked and not dup_unlock and omega_ok and ach_date_ok and cats_ok and c_after > c0, "28. Achievements (28, 6 cats, unlock dates): Power Player + Omega Champion & reward skins verified")
 
 	# 29. Save v1 -> v2 Migration + Lifetime Stats persistence
 	var v1_payload := {
@@ -487,7 +491,7 @@ func _ready() -> void:
 	SaveManager.data = {}
 	SaveManager.load_data()
 	var mig_ok: bool = (
-		int(SaveManager.data.get("version", 0)) == 5
+		int(SaveManager.data.get("version", 0)) == 6
 		and int(SaveManager.data.get("unlocked_level", 0)) == 6
 		and SaveManager.get_total_coins() == 275
 		and SaveManager.get_selected_skin() == "purple"
@@ -637,6 +641,70 @@ func _ready() -> void:
 	var finale_ok: bool = lc_inst._world_bonus_box.visible and lc_inst._title_lbl.text.contains("200")
 	lc_inst.queue_free()
 	_check(world_ok and finale_ok, "34. LevelCompleteMenu World Clear & Level 200 Omega Finale verified")
+
+	# 35. Coin Shop purchases, duplicate-purchase guard, equip/unequip & save persistence
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.add_coins(5000, false)
+	var c_buy_fail_poor := SaveManager.purchase_cosmetic("hat_crown", 4200, "hat") # should succeed (800 left)
+	var c_bal_1 := SaveManager.get_total_coins()
+	var c_dup_block := SaveManager.purchase_cosmetic("hat_crown", 4200, "hat") # MUST return false & NOT charge
+	var c_bal_2 := SaveManager.get_total_coins()
+	var c_too_poor := SaveManager.purchase_cosmetic("orn_orbit", 4800, "ornament") # only 800 left
+	SaveManager.unequip_cosmetic("hat")
+	var unequipped_hat := SaveManager.get_equipped_cosmetic("hat") == "none"
+	var re_equip_ok := SaveManager.equip_cosmetic("hat", "hat_crown")
+	var c_legendary := SaveManager.has_owned_legendary_item()
+	SaveManager.data = {}
+	SaveManager.load_data()
+	var c_persist := SaveManager.has_cosmetic("hat_crown") and SaveManager.get_equipped_cosmetic("hat") == "hat_crown" and SaveManager.get_total_coins() == 800
+	var shop_all_ok := CosmeticCatalog.get_all_items().size() >= 60 and CosmeticCatalog.get_categories().size() == 7
+	_check(
+		c_buy_fail_poor and not c_dup_block and not c_too_poor
+		and c_bal_1 == 800 and c_bal_2 == 800
+		and unequipped_hat and re_equip_ok and c_legendary and c_persist and shop_all_ok,
+		"35. Coin Shop: 7 categories, buy/equip/unequip, duplicate guard, insufficient-coin guard & persistence"
+	)
+
+	# 36. Environment Collection (10 environments, cosmetic-only, duplicate guard, campaign_default restore)
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.add_coins(1000, false)
+	var env_count_ok := EnvironmentCatalog.get_environment_count() == 10
+	var env_buy_1 := SaveManager.purchase_environment("env_cosmic_galaxy", 450)
+	var env_dup := SaveManager.purchase_environment("env_cosmic_galaxy", 450)
+	var env_bal := SaveManager.get_total_coins()
+	var env_restore := SaveManager.select_environment("campaign_default")
+	var env_ov := EnvironmentCatalog.build_theme_override("env_candy_kingdom", WorldThemes.get_theme(1))
+	_check(
+		env_count_ok and env_buy_1 and not env_dup and env_bal == 550
+		and env_restore and SaveManager.get_selected_environment() == "campaign_default"
+		and int(env_ov.get("bg_style", 0)) == 11,
+		"36. Environment Collection: 10 environments, duplicate guard, default restore & palette override verified"
+	)
+
+	# 37. Daily Adventure rotation, reward protection, clock rollback & streak tracking (campaign untouched!)
+	SaveManager.data = SaveManager._default_data()
+	SaveManager.data["unlocked_level"] = 42
+	DailyAdventureManager.set_date_override_for_testing({"year": 2026, "month": 1, "day": 1})
+	var day1_num := DailyAdventureManager.get_today_day_number()
+	var dr1 := DailyAdventureManager.record_daily_completion(day1_num, 24.5, 3, 25, false, "2026-01-01")
+	var coins_d1 := SaveManager.get_total_coins()
+	var dr1_dup := DailyAdventureManager.record_daily_completion(day1_num, 22.0, 3, 30, false, "2026-01-01")
+	var reward_dup := int(dr1_dup["reward_coins"])
+	# Rollback test (earlier date must block reward grant!)
+	var dr_rb := DailyAdventureManager.record_daily_completion(1, 20.0, 3, 30, false, "2025-12-31")
+	# Next day streak test
+	var dr2 := DailyAdventureManager.record_daily_completion(2, 23.0, 2, 10, false, "2026-01-02")
+	var campaign_intact := int(SaveManager.data["unlocked_level"]) == 42
+	DailyAdventureManager.set_date_override_for_testing({})
+	_check(
+		day1_num == 1
+		and int(dr1["reward_coins"]) == 250 # 100 clear + 75 3-star + 50 bonus + 25 perfect
+		and reward_dup == 0
+		and bool(dr_rb["clock_rollback"]) and int(dr_rb["reward_coins"]) == 0
+		and int(dr2["streak"]) == 2
+		and coins_d1 > 0 and campaign_intact,
+		"37. Daily Adventure: Jan1=DAY001, reward single-grant (250c), rollback blocked, streak=2 & campaign untouched"
+	)
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

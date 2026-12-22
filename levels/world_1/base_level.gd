@@ -10,6 +10,8 @@ signal powerup_collected(kind: String)
 signal portal_reached(portal_center: Vector2)
 
 @export var level_number: int = 1
+var is_daily_mode: bool = false
+var daily_day_number: int = 1
 
 var level_length: float = 4900.0
 var portal_position: Vector2 = Vector2(4900.0, 496.0)
@@ -22,6 +24,7 @@ const LASER_SCENE := preload("res://obstacles/laser.tscn")
 const MWALL_SCENE := preload("res://obstacles/moving_wall.tscn")
 const ROT_SCENE := preload("res://obstacles/rotating_trap.tscn")
 const BLOCK_SCENE := preload("res://obstacles/energy_block.tscn")
+const GATE_SCENE := preload("res://obstacles/gravity_gate.tscn")
 const PORTAL_SCENE := preload("res://obstacles/exit_portal.tscn")
 const STAR_SCENE := preload("res://collectibles/star.tscn")
 const COIN_SCENE := preload("res://collectibles/coin.tscn")
@@ -36,14 +39,24 @@ func _ready() -> void:
 	_build_level()
 
 func _build_level() -> void:
-	_theme = WorldThemes.get_theme(level_number)
-	var layout: Dictionary = World1Layouts.build_level(level_number) if level_number <= 10 else WorldExpansionLayouts.build_level(level_number)
+	var layout: Dictionary
+	var owned_stars: Array = [false, false, false]
+	if is_daily_mode:
+		layout = DailyAdventureLayouts.build_daily_level(daily_day_number)
+		var env_id := str((layout["meta"] as Dictionary)["env_id"])
+		_theme = EnvironmentCatalog.build_theme_override(env_id, WorldThemes.get_theme(1))
+	else:
+		_theme = WorldThemes.get_theme(level_number)
+		var sel_env := SaveManager.get_selected_environment()
+		if sel_env != "campaign_default" and EnvironmentCatalog != null:
+			_theme = EnvironmentCatalog.build_theme_override(sel_env, _theme)
+		layout = World1Layouts.build_level(level_number) if level_number <= 10 else WorldExpansionLayouts.build_level(level_number)
+		owned_stars = SaveManager.get_level_collected_stars(level_number)
+
 	level_length = float(layout["length"])
 	var py := float(layout["portal_y"])
 	portal_position = Vector2(level_length, py)
 	_signs = layout.get("signs", [])
-
-	var owned_stars := SaveManager.get_level_collected_stars(level_number)
 
 	# Obstacles container
 	var obs_root := Node2D.new()
@@ -87,6 +100,14 @@ func _build_level() -> void:
 				obs_root.add_child(r)
 				r.configure(float(item["len"]), int(item["count"]), float(item["speed"]), float(item["phase"]))
 				r.apply_theme(_theme)
+
+	# Gravity Gates (Daily Adventure specialty)
+	for g_info in layout.get("gravity_gates", []):
+		var gg: GravityGate = GATE_SCENE.instantiate()
+		gg.position = Vector2(float(g_info["x"]), float(g_info["y"]))
+		obs_root.add_child(gg)
+		gg.configure(float(g_info["h"]), float(g_info["dir"]), float(g_info["impulse"]))
+		gg.apply_theme(_theme)
 
 	# Stars container
 	var col_root := Node2D.new()

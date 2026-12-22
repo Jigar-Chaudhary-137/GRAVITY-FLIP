@@ -27,6 +27,17 @@ const DEFINITIONS := [
 	{"id": "skin_collector_50", "category": "Collection", "title": "50-SKIN COLLECTOR", "desc": "Own all 50 robot skins", "target": 50, "reward": 500, "xp": 600, "accent": Color("#C084FC")},
 	{"id": "ultimate_pilot", "category": "Special", "title": "ULTIMATE PILOT", "desc": "Complete all 200 levels", "target": 200, "reward": 400, "xp": 500, "accent": Color("#E5B84B")},
 	{"id": "omega_champion", "category": "Special", "title": "OMEGA CHAMPION", "desc": "Conquer Level 200 (+OMEGA-CORE)", "target": 1, "reward": 500, "xp": 750, "reward_skin": "omega_core", "accent": Color("#E5B84B")},
+	# v6: Daily Adventures, Coin Shop & Environment Collection Achievements
+	{"id": "first_daily_adv", "category": "Progression", "title": "FIRST DAILY ADVENTURE", "desc": "Complete any Daily Adventure level", "target": 1, "reward": 60, "xp": 120, "accent": Color("#22C55E")},
+	{"id": "daily_streak_7", "category": "Survival", "title": "7-DAY STREAK", "desc": "Reach a 7-day Daily Adventure streak", "target": 7, "reward": 150, "xp": 240, "accent": Color("#38BDF8")},
+	{"id": "daily_streak_30", "category": "Survival", "title": "30-DAY STREAK", "desc": "Reach a 30-day Daily Adventure streak", "target": 30, "reward": 450, "xp": 500, "accent": Color("#A855F7")},
+	{"id": "daily_100", "category": "Progression", "title": "100 DAILY ADVENTURES", "desc": "Complete 100 Daily Adventure levels", "target": 100, "reward": 600, "xp": 700, "accent": Color("#F59E0B")},
+	{"id": "daily_365", "category": "Special", "title": "365 DAILY MASTER", "desc": "Complete 365 Daily Adventure levels", "target": 365, "reward": 2000, "xp": 1500, "accent": Color("#FFD166")},
+	{"id": "first_legendary", "category": "Collection", "title": "FIRST LEGENDARY ITEM", "desc": "Own any Legendary shop item", "target": 1, "reward": 250, "xp": 300, "accent": Color("#FFD166")},
+	{"id": "full_env_collection", "category": "Exploration", "title": "WORLD DESIGNER", "desc": "Own all 10 environments", "target": 10, "reward": 500, "xp": 600, "accent": Color("#20D4CE")},
+	{"id": "shop_25", "category": "Collection", "title": "SHOP ENTHUSIAST", "desc": "Purchase 25 Coin Shop items", "target": 25, "reward": 300, "xp": 350, "accent": Color("#FF5FA2")},
+	{"id": "shop_50", "category": "Collection", "title": "SHOP CHAMPION", "desc": "Purchase 50 Coin Shop items", "target": 50, "reward": 750, "xp": 800, "accent": Color("#FF2BD6")},
+	{"id": "cosmetic_collector", "category": "Collection", "title": "COSMETIC COLLECTOR", "desc": "Own 15 Coin Shop cosmetics", "target": 15, "reward": 200, "xp": 260, "accent": Color("#C084FC")},
 ]
 
 func get_all_definitions() -> Array:
@@ -100,6 +111,18 @@ func get_progress(ach_id: String) -> int:
 				if bt > 0.0 and bt <= float(LevelManager.get_level_info(i)["par_time"]):
 					return 1
 			return 0
+		"first_daily_adv", "daily_100", "daily_365":
+			return int(SaveManager.get_daily_adventures_data().get("total_completed", 0))
+		"daily_streak_7", "daily_streak_30":
+			return int(SaveManager.get_daily_adventures_data().get("longest_streak", 0))
+		"first_legendary":
+			return 1 if SaveManager.has_owned_legendary_item() else 0
+		"full_env_collection":
+			return SaveManager.get_owned_environment_count()
+		"shop_25", "shop_50":
+			return SaveManager.get_total_shop_purchases()
+		"cosmetic_collector":
+			return SaveManager.get_purchased_cosmetic_count()
 		_:
 			return 0
 

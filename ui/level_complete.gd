@@ -233,3 +233,66 @@ func show_results(
 				_stars[idx].pop_fill()
 				AudioManager.play_sfx("coin", 0.0, 0.55 + float(idx) * 0.12)
 			)
+
+	# Trigger optional Robot Dance celebration animation!
+	_play_robot_dance_if_equipped()
+
+func _play_robot_dance_if_equipped() -> void:
+	if _robot == null or bool(SaveManager.data.get("reduced_motion", false)):
+		return
+	var v_style := "default"
+	if CosmeticCatalog != null:
+		var it := CosmeticCatalog.get_item(SaveManager.get_equipped_cosmetic("victory"))
+		v_style = str(it.get("style", "default"))
+	if v_style in ["dance", "special"]:
+		var dtw := create_tween().set_loops(3)
+		dtw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		dtw.tween_property(_robot, "rotation", 0.28, 0.16)
+		dtw.tween_property(_robot, "rotation", -0.28, 0.16)
+		dtw.tween_property(_robot, "rotation", 0.0, 0.12)
+
+func show_daily_results(level_info: Dictionary, dres: Dictionary, completion_time: float) -> void:
+	var day_num := int(dres["day"])
+	var stars_c := int(dres["stars"])
+	_robot.set_skin(SaveManager.get_selected_skin())
+	_robot.set_state(RobotVisual.AnimState.VICTORY)
+	_title_lbl.text = "DAY %03d COMPLETE!" % day_num
+	_sub_lbl.text = "%s  •  Streak: %d days" % [str(level_info["name"]), int(dres["streak"])]
+	_coins_lbl.text = "+%d" % int(dres["total_coins"])
+	_xp_lbl.text = "+%d" % int(dres["xp_earned"])
+	_time_lbl.text = "%.1fs" % completion_time
+
+	var bd: Dictionary = dres.get("breakdown", {})
+	var bonus_lines: Array[String] = []
+	if int(bd.get("completion", 0)) > 0:
+		bonus_lines.append("Clear +%dc" % int(bd["completion"]))
+	if int(bd.get("three_stars", 0)) > 0:
+		bonus_lines.append("3-Star +%dc" % int(bd["three_stars"]))
+	if int(bd.get("bonus", 0)) > 0:
+		bonus_lines.append("Bonus +%dc" % int(bd["bonus"]))
+	if int(bd.get("perfect", 0)) > 0:
+		bonus_lines.append("Perfect +%dc" % int(bd["perfect"]))
+	if not str(dres.get("milestone", "")).is_empty():
+		bonus_lines.append("Badge: %s!" % str(dres["milestone"]))
+	if bonus_lines.is_empty():
+		_world_bonus_box.visible = true
+		_world_bonus_lbl.text = "Best Score: %d (Rewards already claimed today)" % int(dres["best_score"])
+	else:
+		_world_bonus_box.visible = true
+		_world_bonus_lbl.text = " • ".join(bonus_lines)
+
+	_next_btn.text = "HOME"
+	_main_menu_btn.visible = false
+	for si in _stars:
+		si.filled = false
+	show()
+	_confetti.trigger(72)
+	for i in range(stars_c):
+		var stw := create_tween()
+		stw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		stw.tween_interval(0.18 + float(i) * 0.18)
+		stw.tween_callback(func(idx: int = i):
+			_stars[idx].pop_fill()
+			AudioManager.play_sfx("coin", 0.0, 0.55 + float(idx) * 0.12)
+		)
+	_play_robot_dance_if_equipped()

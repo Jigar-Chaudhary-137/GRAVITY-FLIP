@@ -83,6 +83,8 @@ const VIEWPORT_H := 960.0
 
 var current_level: int = 1
 var current_world: int = 1
+var is_daily_adventure: bool = false
+var current_daily_day: int = 1
 var hazard_time_scale: float = 1.0
 var _is_transitioning := false
 var _fade_layer: CanvasLayer
@@ -243,26 +245,48 @@ func change_scene(scene_path: String, fade_duration: float = 0.20, tint_color: C
 	_is_transitioning = false
 
 func start_level(level_num: int) -> void:
+	is_daily_adventure = false
 	current_level = clampi(level_num, 1, LevelManager.get_level_count())
 	current_world = WorldThemes.get_world_id(current_level)
 	hazard_time_scale = 1.0
 	var theme := WorldThemes.get_theme(current_level)
+	var sel_env := SaveManager.get_selected_environment()
+	if sel_env != "campaign_default" and EnvironmentCatalog != null:
+		theme = EnvironmentCatalog.build_theme_override(sel_env, theme)
 	AudioManager.play_sfx("transition", 0.02, 0.55)
 	AudioManager.set_world_music_pitch(current_level)
 	change_scene("res://scenes/game.tscn", 0.20, theme["transition"])
 
+func start_daily_adventure(day_num: int = -1) -> void:
+	is_daily_adventure = true
+	current_daily_day = clampi(day_num if day_num > 0 else DailyAdventureManager.get_today_day_number(), 1, 365)
+	hazard_time_scale = 1.0
+	var meta := DailyAdventureLayouts.get_level_meta(current_daily_day)
+	var theme := EnvironmentCatalog.build_theme_override(str(meta["env_id"]), WorldThemes.get_theme(1))
+	AudioManager.play_sfx("transition", 0.02, 0.55)
+	AudioManager.set_world_music_pitch(clampi(int(meta["difficulty_group"]) * 3, 1, 20))
+	change_scene("res://scenes/game.tscn", 0.20, theme["transition"])
+
 func restart_level() -> void:
 	hazard_time_scale = 1.0
+	if is_daily_adventure:
+		start_daily_adventure(current_daily_day)
+		return
 	var theme := WorldThemes.get_theme(current_level)
+	var sel_env := SaveManager.get_selected_environment()
+	if sel_env != "campaign_default" and EnvironmentCatalog != null:
+		theme = EnvironmentCatalog.build_theme_override(sel_env, theme)
 	AudioManager.set_world_music_pitch(current_level)
 	change_scene("res://scenes/game.tscn", 0.14, theme["transition"])
 
 func go_to_main_menu() -> void:
+	is_daily_adventure = false
 	hazard_time_scale = 1.0
 	AudioManager.set_world_music_pitch(1)
 	change_scene("res://scenes/main_menu.tscn", 0.20)
 
 func go_to_level_select() -> void:
+	is_daily_adventure = false
 	hazard_time_scale = 1.0
 	AudioManager.set_world_music_pitch(1)
 	change_scene("res://scenes/level_select.tscn", 0.18)

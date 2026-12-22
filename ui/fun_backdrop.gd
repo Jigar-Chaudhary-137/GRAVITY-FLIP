@@ -10,6 +10,7 @@ extends Control
 @export var bot_color: Color = Color("#6C5CE7")
 @export var cloud_alpha: float = 0.24
 @export var show_bubbles: bool = true
+@export var respect_menu_theme: bool = false
 
 var _t: float = 0.0
 var _clouds: Array[Dictionary] = []
@@ -19,6 +20,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_init_props()
+	if respect_menu_theme:
+		apply_equipped_menu_theme()
+
+func apply_equipped_menu_theme() -> void:
+	if CosmeticCatalog != null:
+		var pal := CosmeticCatalog.get_menu_theme_palette()
+		set_palette(pal["top"], pal["mid"], pal["bot"])
 
 func _init_props() -> void:
 	_clouds = [

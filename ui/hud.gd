@@ -218,11 +218,11 @@ func set_powerup_status(shield_rem: float, shield_max: float, magnet_rem: float,
 			_warp_fill.size.x = 46.0 * clampf(warp_rem / maxf(0.1, warp_max), 0.0, 1.0)
 			_warp_lbl.text = "%.1fs" % warp_rem
 
-func setup_level(level_num: int, theme: Dictionary = {}) -> void:
+func setup_level(level_num: int, theme: Dictionary = {}, label_override: String = "", sub_override: String = "") -> void:
 	var th := theme if not theme.is_empty() else WorldThemes.get_theme(level_num)
-	_level_label.text = "LVL %d" % level_num
+	_level_label.text = label_override if not label_override.is_empty() else ("LVL %d" % level_num)
 	if _world_label != null:
-		_world_label.text = str(th["title"])
+		_world_label.text = sub_override if not sub_override.is_empty() else str(th["title"])
 	_progress_fill.color = UITheme.FUN_GREEN
 	_coin_label.text = "0"
 	for si in _star_icons:

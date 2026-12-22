@@ -1,4 +1,4 @@
-﻿class_name RobotVisual
+class_name RobotVisual
 extends Node2D
 
 ## Original NextBuildX mascot robot renderer for GRAVITY FLIP.
@@ -26,6 +26,28 @@ var _time: float = 0.0
 var _blink_timer: float = 2.6
 var _is_blinking: bool = false
 var _skin: Dictionary = {}
+var _cosmetic_overrides: Dictionary = {}
+
+func set_cosmetic_preview(overrides: Dictionary) -> void:
+	_cosmetic_overrides = overrides.duplicate(true)
+	queue_redraw()
+
+func clear_cosmetic_preview() -> void:
+	_cosmetic_overrides.clear()
+	queue_redraw()
+
+func _get_equipped_id(slot: String) -> String:
+	if _cosmetic_overrides.has(slot):
+		return str(_cosmetic_overrides[slot])
+	if SaveManager != null and SaveManager.has_method("get_equipped_cosmetic"):
+		return SaveManager.get_equipped_cosmetic(slot)
+	return "none"
+
+func _get_cosmetic_style(slot: String) -> Dictionary:
+	var cid := _get_equipped_id(slot)
+	if cid == "none" or cid.is_empty() or CosmeticCatalog == null:
+		return {}
+	return CosmeticCatalog.get_item(cid)
 
 func _ready() -> void:
 	_skin = GameManager.get_skin_data(skin_id)
@@ -429,6 +451,201 @@ func _draw() -> void:
 	if damaged_flash > 0.0 and anim_state != AnimState.DEATH:
 		var df := damaged_flash / 0.45
 		draw_arc(offset, 28.0 + (1.0 - df) * 20.0, 0.0, TAU, 24, Color(0.55, 0.98, 1.0, df * 0.85), 3.0, true)
+
+	# Equipped Coin Shop Cosmetic Accessories (purely visual — never changes hitbox!)
+	_draw_cosmetic_accessories(offset, visor_center, eye_left, eye_right, ant_tip)
+
+func _draw_cosmetic_accessories(offset: Vector2, visor_center: Vector2, eye_left: Vector2, eye_right: Vector2, ant_tip: Vector2) -> void:
+	# 1. Shoulder decorations
+	var sh := _get_cosmetic_style("shoulder")
+	if not sh.is_empty():
+		var p: Color = sh["primary"]
+		var s: Color = sh["secondary"]
+		match str(sh.get("style", "")):
+			"fins":
+				for side in [-1.0, 1.0]:
+					var pts := PackedVector2Array([
+						offset + Vector2(side * 18.0, -7.0),
+						offset + Vector2(side * 30.0, -14.0),
+						offset + Vector2(side * 25.0, 0.0),
+					])
+					draw_colored_polygon(pts, p)
+					draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), s, 1.6, true)
+			"pauldrons":
+				for side in [-1.0, 1.0]:
+					_draw_rounded_rect(offset + Vector2(side * 20.5, -5.0), Vector2(11.0, 10.0), 4.0, p, s, 1.8)
+			"wings":
+				var flap := sin(_time * 7.0) * 3.0
+				for side in [-1.0, 1.0]:
+					var wp := PackedVector2Array([
+						offset + Vector2(side * 16.0, -4.0),
+						offset + Vector2(side * 35.0, -16.0 + flap),
+						offset + Vector2(side * 32.0, -2.0 + flap * 0.6),
+						offset + Vector2(side * 26.0, 6.0),
+					])
+					draw_colored_polygon(wp, Color(p.r, p.g, p.b, 0.92))
+					draw_polyline(PackedVector2Array([wp[0], wp[1], wp[2], wp[3], wp[0]]), s, 1.5, true)
+			"jets":
+				for side in [-1.0, 1.0]:
+					_draw_rounded_rect(offset + Vector2(side * 22.5, -4.0), Vector2(9.0, 16.0), 3.0, p, s, 1.6)
+					draw_circle(offset + Vector2(side * 22.5, 6.5), 3.8 + sin(_time * 24.0) * 1.2, s)
+
+	# 2. Custom face expressions overlay
+	var fc := _get_cosmetic_style("face")
+	if not fc.is_empty() and anim_state != AnimState.DEATH:
+		var fp: Color = fc["primary"]
+		var fs: Color = fc["secondary"]
+		match str(fc.get("style", "")):
+			"happy":
+				draw_arc(visor_center + Vector2(0.0, 2.2), 5.6, 0.2, PI - 0.2, 12, fp, 2.2, true)
+			"wink":
+				draw_line(eye_right + Vector2(-3.6, 0.0), eye_right + Vector2(3.6, 0.0), fp, 2.4, true)
+				draw_arc(visor_center + Vector2(0.5, 2.6), 4.6, 0.15, PI - 0.15, 10, fs, 2.0, true)
+			"smirk":
+				draw_line(visor_center + Vector2(-2.0, 4.0), visor_center + Vector2(5.5, 2.2), fp, 2.2, true)
+			"blush":
+				draw_circle(visor_center + Vector2(-8.4, 3.8), 3.2, Color(fp.r, fp.g, fp.b, 0.62))
+				draw_circle(visor_center + Vector2(8.8, 3.8), 3.2, Color(fp.r, fp.g, fp.b, 0.62))
+				draw_arc(visor_center + Vector2(0.2, 2.6), 4.0, 0.2, PI - 0.2, 10, fs, 1.8, true)
+			"pixel":
+				for ep in [eye_left, eye_right]:
+					draw_rect(Rect2(ep - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), fp)
+					draw_rect(Rect2(ep - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color("#0E1738"))
+			"starry":
+				for ep in [eye_left, eye_right]:
+					var pts := PackedVector2Array()
+					for i in range(8):
+						var sa := float(i) * (PI * 0.25) + _time * 1.4
+						var sr := 5.0 if i % 2 == 0 else 2.2
+						pts.append(ep + Vector2(cos(sa), sin(sa)) * sr)
+					draw_colored_polygon(pts, fp)
+
+	# 3. Glasses
+	var gl := _get_cosmetic_style("glasses")
+	if not gl.is_empty():
+		var gp: Color = gl["primary"]
+		var gs: Color = gl["secondary"]
+		match str(gl.get("style", "")):
+			"round":
+				draw_arc(eye_left, 5.4, 0.0, TAU, 16, gp, 2.0, true)
+				draw_arc(eye_right, 5.4, 0.0, TAU, 16, gp, 2.0, true)
+				draw_line(eye_left + Vector2(5.0, 0), eye_right + Vector2(-5.0, 0), gp, 2.0)
+			"shades":
+				draw_rect(Rect2(eye_left - Vector2(5.2, 3.6), Vector2(10.4, 7.2)), Color(gp.r, gp.g, gp.b, 0.92))
+				draw_rect(Rect2(eye_right - Vector2(5.2, 3.6), Vector2(10.4, 7.2)), Color(gp.r, gp.g, gp.b, 0.92))
+				draw_line(eye_left + Vector2(5.0, -1.0), eye_right + Vector2(-5.0, -1.0), gp, 2.4)
+				draw_line(eye_left + Vector2(-3.0, -2.0), eye_left + Vector2(1.5, 2.0), gs, 1.4)
+				draw_line(eye_right + Vector2(-3.0, -2.0), eye_right + Vector2(1.5, 2.0), gs, 1.4)
+			"visor":
+				_draw_rounded_rect(visor_center + Vector2(0.2, 0.0), Vector2(24.0, 9.0), 4.0, Color(gp.r, gp.g, gp.b, 0.45), gs, 2.0)
+			"star":
+				for ep in [eye_left, eye_right]:
+					var sp := PackedVector2Array()
+					for i in range(10):
+						var a := float(i) * (PI / 5.0) - PI * 0.5
+						var r := 6.6 if i % 2 == 0 else 3.2
+						sp.append(ep + Vector2(cos(a), sin(a)) * r)
+					draw_colored_polygon(sp, Color(gp.r, gp.g, gp.b, 0.85))
+					draw_polyline(sp, gs, 1.2, true)
+			"holo":
+				_draw_rounded_rect(eye_left, Vector2(10.0, 8.0), 2.5, Color(gp.r, gp.g, gp.b, 0.35), gp, 1.8)
+				_draw_rounded_rect(eye_right, Vector2(10.0, 8.0), 2.5, Color(gs.r, gs.g, gs.b, 0.35), gs, 1.8)
+				draw_line(eye_left + Vector2(5, 0), eye_right + Vector2(-5, 0), gp, 1.8)
+
+	# 4. Antenna addon
+	var an := _get_cosmetic_style("antenna")
+	if not an.is_empty():
+		var ap: Color = an["primary"]
+		var as_col: Color = an["secondary"]
+		match str(an.get("style", "")):
+			"spring":
+				var pts := PackedVector2Array()
+				for i in range(6):
+					pts.append(offset + Vector2(sin(float(i) * 2.1 + _time * 6.0) * 4.2, -17.0 - float(i) * 2.6))
+				draw_polyline(pts, ap, 2.4, true)
+				draw_circle(pts[pts.size() - 1], 4.2, as_col)
+			"heart":
+				var hc := ant_tip + Vector2(0, -5.0 + sin(_time * 5.0) * 1.6)
+				draw_circle(hc + Vector2(-2.6, 0), 3.0, ap)
+				draw_circle(hc + Vector2(2.6, 0), 3.0, ap)
+				draw_colored_polygon(PackedVector2Array([hc + Vector2(-5.4, 0.5), hc + Vector2(5.4, 0.5), hc + Vector2(0, 6.2)]), ap)
+			"dish":
+				draw_arc(ant_tip + Vector2(0, -2.0), 8.0, PI * 0.1, PI * 0.9, 12, ap, 2.6, true)
+				draw_circle(ant_tip + Vector2(0, -7.0), 2.4, as_col)
+			"tesla":
+				var tc := ant_tip + Vector2(0, -4.0)
+				draw_circle(tc, 6.5, Color(ap.r, ap.g, ap.b, 0.30))
+				draw_circle(tc, 3.6, as_col)
+				var ang := _time * 9.0
+				draw_line(tc, tc + Vector2(cos(ang), sin(ang)) * 9.0, ap, 1.8)
+				draw_line(tc, tc + Vector2(cos(ang + 2.4), sin(ang + 2.4)) * 9.0, as_col, 1.8)
+
+	# 5. Hats (drawn over top of body!)
+	var ht := _get_cosmetic_style("hat")
+	if not ht.is_empty():
+		var hp: Color = ht["primary"]
+		var hs: Color = ht["secondary"]
+		match str(ht.get("style", "")):
+			"cap":
+				draw_arc(offset + Vector2(0.0, -14.0), 15.0, PI, TAU, 14, hp, 9.0, true)
+				draw_rect(Rect2(offset + Vector2(-4.0, -15.5), Vector2(24.0, 4.5)), hs)
+			"beanie":
+				draw_arc(offset + Vector2(0.0, -13.0), 14.5, PI, TAU, 14, hp, 10.0, true)
+				draw_rect(Rect2(offset + Vector2(-16.0, -15.0), Vector2(32.0, 5.0)), hp.darkened(0.2))
+				draw_circle(offset + Vector2(0.0, -25.0), 4.6, hs)
+			"wizard":
+				var wiz := PackedVector2Array([
+					offset + Vector2(-16.0, -13.5),
+					offset + Vector2(16.0, -13.5),
+					offset + Vector2(-2.0, -40.0),
+				])
+				draw_colored_polygon(wiz, hp)
+				draw_rect(Rect2(offset + Vector2(-20.0, -16.0), Vector2(40.0, 4.5)), hp.darkened(0.18))
+				draw_circle(offset + Vector2(-1.0, -24.0), 3.0, hs)
+			"tophat":
+				draw_rect(Rect2(offset + Vector2(-20.0, -17.0), Vector2(40.0, 4.5)), hp)
+				draw_rect(Rect2(offset + Vector2(-12.5, -36.0), Vector2(25.0, 20.0)), hp)
+				draw_rect(Rect2(offset + Vector2(-12.5, -21.5), Vector2(25.0, 4.5)), hs)
+			"crown":
+				var cr := PackedVector2Array([
+					offset + Vector2(-14.0, -13.0),
+					offset + Vector2(-16.0, -29.0),
+					offset + Vector2(-7.0, -20.5),
+					offset + Vector2(0.0, -32.0),
+					offset + Vector2(7.0, -20.5),
+					offset + Vector2(16.0, -29.0),
+					offset + Vector2(14.0, -13.0),
+				])
+				draw_colored_polygon(cr, hp)
+				draw_polyline(PackedVector2Array([cr[0], cr[1], cr[2], cr[3], cr[4], cr[5], cr[6], cr[0]]), Color("#78350F"), 1.8, true)
+				draw_circle(offset + Vector2(0.0, -19.5), 2.8, hs)
+
+	# 6. Special Ornaments
+	var orn := _get_cosmetic_style("ornament")
+	if not orn.is_empty():
+		var op: Color = orn["primary"]
+		var os: Color = orn["secondary"]
+		match str(orn.get("style", "")):
+			"bowtie":
+				var bc := offset + Vector2(0.0, 9.2)
+				draw_colored_polygon(PackedVector2Array([bc, bc + Vector2(-8.0, -4.5), bc + Vector2(-8.0, 4.5)]), op)
+				draw_colored_polygon(PackedVector2Array([bc, bc + Vector2(8.0, -4.5), bc + Vector2(8.0, 4.5)]), op)
+				draw_circle(bc, 2.8, os)
+			"medal":
+				var mc := offset + Vector2(-10.0, 10.0)
+				draw_line(offset + Vector2(-12.0, 4.0), mc, os, 2.4)
+				draw_line(offset + Vector2(-8.0, 4.0), mc, os, 2.4)
+				draw_circle(mc, 4.8, op)
+				draw_circle(mc, 2.2, os)
+			"halo":
+				var hc := offset + Vector2(0.0, -34.0 + sin(_time * 4.0) * 1.8)
+				draw_arc(hc, 13.0, 0.0, TAU, 24, Color(op.r, op.g, op.b, 0.90), 3.0, true)
+			"orbit":
+				var a := _time * 2.1
+				var pp := offset + Vector2(cos(a) * 32.0, sin(a) * 14.0 - 6.0)
+				draw_arc(pp, 6.2, 0.0, PI, 10, os, 1.8, true)
+				draw_circle(pp, 4.0, op)
+				draw_arc(pp, 6.2, PI, TAU, 10, os, 1.4, true)
 
 	# Re-draw thin crisp body outline ring around visor area cleanly already handled
 
