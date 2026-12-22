@@ -180,12 +180,35 @@ func _draw() -> void:
 	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), Color(s_col.r, s_col.g, s_col.b, 0.24 * pulse), 10.0)
 	draw_line(Vector2(x_start, bot), Vector2(x_end, bot), s_col, 2.6)
 
-	# Repeating rail lights for clear sense of forward speed
+	# Animated flowing energy pulses along BOTH glowing boundaries
+	var eff_q := str(SaveManager.data.get("effects_quality", "high"))
+	var flow_off := fposmod(_time * 180.0, 220.0)
+	var fx := flow_off - 220.0
+	if eff_q != "low":
+		while fx < x_end:
+			draw_line(Vector2(fx, top), Vector2(fx + 54.0, top), Color(1.0, 1.0, 1.0, 0.55), 2.4)
+			draw_line(Vector2(fx + 110.0, bot), Vector2(fx + 164.0, bot), Color(1.0, 1.0, 1.0, 0.50), 2.4)
+			fx += 220.0
+
+	# Repeating rail lights, hanging neon diamonds & subtle speed chevrons (purely decorative)
 	var step := 140.0
 	var x := 0.0
 	while x < x_end:
-		draw_rect(Rect2(x, bot + 14.0, 48.0, 4.0), Color(p_col.r, p_col.g, p_col.b, 0.28))
-		draw_rect(Rect2(x + 70.0, top - 16.0, 36.0, 3.0), Color(s_col.r, s_col.g, s_col.b, 0.24))
+		draw_rect(Rect2(x, bot + 14.0, 48.0, 4.0), Color(p_col.r, p_col.g, p_col.b, 0.30))
+		draw_rect(Rect2(x + 70.0, top - 16.0, 36.0, 3.0), Color(s_col.r, s_col.g, s_col.b, 0.28))
+		if eff_q != "low" and fmod(x, 420.0) < 1.0 and x > 280.0 and x < level_length - 260.0:
+			var dy := 44.0 + sin(_time * 2.4 + x * 0.01) * 6.0
+			var dpos := Vector2(x + 40.0, top + dy)
+			draw_line(Vector2(dpos.x, top), dpos, Color(p_col.r, p_col.g, p_col.b, 0.22), 1.4)
+			var dm := PackedVector2Array([
+				dpos + Vector2(0, -10),
+				dpos + Vector2(8, 0),
+				dpos + Vector2(0, 10),
+				dpos + Vector2(-8, 0),
+			])
+			draw_colored_polygon(dm, Color(p_col.r, p_col.g, p_col.b, 0.16))
+			dm.append(dm[0])
+			draw_polyline(dm, Color(p_col.r, p_col.g, p_col.b, 0.42), 1.4, true)
 		# Subtle sector tick
 		if fmod(x, 980.0) < 1.0 and x > 100.0 and x < level_length - 200.0:
 			draw_line(Vector2(x, top + 2.0), Vector2(x, top + 16.0), Color(p_col.r, p_col.g, p_col.b, 0.38), 2.0)

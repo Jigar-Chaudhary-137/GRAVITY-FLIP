@@ -1,14 +1,15 @@
 extends Node
 
-## Handles persistent offline save data (v2) stored as JSON in user://gravity_flip_save.json.
-## Safely migrates existing v1 saves without losing progress, coins, stars, unlocks, skins, or settings.
+## Persistent offline SaveManager v4 for GRAVITY FLIP 3.0 (20 Worlds, 200 Levels, 600 Stars, 50 Skins).
+## Safely migrates v1, v2, and v3 saves without losing any existing progress, coins, stars,
+## skins, achievements, daily challenge state, settings, or personal records.
 
 signal data_changed
 
 const SAVE_PATH := "user://gravity_flip_save.json"
-const SAVE_VERSION := 3
-const TOTAL_LEVELS := 50
-const TOTAL_WORLDS := 5
+const SAVE_VERSION := 4
+const TOTAL_LEVELS := 200
+const TOTAL_WORLDS := 20
 
 var data: Dictionary = {}
 
@@ -19,8 +20,10 @@ func _default_stats() -> Dictionary:
 	return {
 		"total_coins_collected": 0,
 		"total_deaths": 0,
+		"total_attempts": 0,
 		"total_completed_runs": 0,
 		"total_playtime": 0.0,
+		"total_distance": 0.0,
 		"powerups_shield": 0,
 		"powerups_magnet": 0,
 		"powerups_time_warp": 0,
@@ -46,7 +49,7 @@ func _default_data() -> Dictionary:
 		stars[key] = 0
 		best_times[key] = 0.0
 		collected_stars[key] = [false, false, false]
-		criteria[key] = [false, false, false] # [cleared, all_3_stars, beat_par]
+		criteria[key] = [false, false, false]
 	return {
 		"version": SAVE_VERSION,
 		"unlocked_level": 1,
@@ -58,11 +61,15 @@ func _default_data() -> Dictionary:
 		"total_coins": 0,
 		"purchased_skins": ["default"],
 		"selected_skin": "default",
+		"master_volume": 1.0,
 		"music_enabled": true,
 		"sfx_enabled": true,
 		"music_volume": 0.6,
 		"sfx_volume": 0.85,
 		"vibration_enabled": true,
+		"effects_quality": "high",
+		"screen_shake": true,
+		"trail_intensity": "high",
 		"reduced_motion": false,
 		"high_contrast": false,
 		"stats": _default_stats(),
@@ -110,19 +117,21 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	for dict_key in ["completed_levels", "level_stars", "level_best_times", "level_collected_stars", "level_criteria"]:
 		var src: Variant = raw.get(dict_key, {})
 		if typeof(src) == TYPE_DICTIONARY:
-			for i in range(1, TOTAL_LEVELS + 1):
-				var key := str(i)
-				if src.has(key):
-					match dict_key:
-						"completed_levels":
-							out[dict_key][key] = bool(src[key])
-						"level_stars":
-							out[dict_key][key] = clampi(int(src[key]), 0, 3)
-						"level_best_times":
-							out[dict_key][key] = maxf(0.0, float(src[key]))
-						"level_collected_stars", "level_criteria":
-							if typeof(src[key]) == TYPE_ARRAY and src[key].size() == 3:
-								out[dict_key][key] = [bool(src[key][0]), bool(src[key][1]), bool(src[key][2])]
+			for k in (src as Dictionary).keys():
+				var ln := int(k)
+				if ln < 1 or ln > TOTAL_LEVELS:
+					continue
+				var key := str(ln)
+				match dict_key:
+					"completed_levels":
+						out[dict_key][key] = bool(src[k])
+					"level_stars":
+						out[dict_key][key] = clampi(int(src[k]), 0, 3)
+					"level_best_times":
+						out[dict_key][key] = maxf(0.0, float(src[k]))
+					"level_collected_stars", "level_criteria":
+						if typeof(src[k]) == TYPE_ARRAY and src[k].size() == 3:
+							out[dict_key][key] = [bool(src[k][0]), bool(src[k][1]), bool(src[k][2])]
 
 	var skins: Variant = raw.get("purchased_skins", ["default"])
 	var clean_skins: Array[String] = ["default"]
@@ -138,22 +147,29 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		sel = "default"
 	out["selected_skin"] = sel
 
+	out["master_volume"] = clampf(float(raw.get("master_volume", 1.0)), 0.0, 1.0)
 	out["music_enabled"] = bool(raw.get("music_enabled", true))
 	out["sfx_enabled"] = bool(raw.get("sfx_enabled", true))
 	out["music_volume"] = clampf(float(raw.get("music_volume", 0.6)), 0.0, 1.0)
 	out["sfx_volume"] = clampf(float(raw.get("sfx_volume", 0.85)), 0.0, 1.0)
 	out["vibration_enabled"] = bool(raw.get("vibration_enabled", true))
+	var eff := str(raw.get("effects_quality", "high"))
+	out["effects_quality"] = eff if eff in ["low", "medium", "high"] else "high"
+	out["screen_shake"] = bool(raw.get("screen_shake", true))
+	var tr := str(raw.get("trail_intensity", "high"))
+	out["trail_intensity"] = tr if tr in ["low", "medium", "high"] else "high"
 	out["reduced_motion"] = bool(raw.get("reduced_motion", false))
 	out["high_contrast"] = bool(raw.get("high_contrast", false))
 
-	# v2 stats migration (preserve existing coins as minimum lifetime coins if missing)
 	var raw_stats: Variant = raw.get("stats", {})
 	var st := _default_stats()
 	if typeof(raw_stats) == TYPE_DICTIONARY:
 		st["total_coins_collected"] = maxi(0, int(raw_stats.get("total_coins_collected", 0)))
 		st["total_deaths"] = maxi(0, int(raw_stats.get("total_deaths", 0)))
+		st["total_attempts"] = maxi(0, int(raw_stats.get("total_attempts", 0)))
 		st["total_completed_runs"] = maxi(0, int(raw_stats.get("total_completed_runs", 0)))
 		st["total_playtime"] = maxf(0.0, float(raw_stats.get("total_playtime", 0.0)))
+		st["total_distance"] = maxf(0.0, float(raw_stats.get("total_distance", 0.0)))
 		st["powerups_shield"] = maxi(0, int(raw_stats.get("powerups_shield", 0)))
 		st["powerups_magnet"] = maxi(0, int(raw_stats.get("powerups_magnet", 0)))
 		st["powerups_time_warp"] = maxi(0, int(raw_stats.get("powerups_time_warp", 0)))
@@ -162,7 +178,6 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		st["total_coins_collected"] = int(out["total_coins"])
 	out["stats"] = st
 
-	# v2 achievements migration
 	var raw_ach: Variant = raw.get("achievements", {})
 	var ach := {}
 	if typeof(raw_ach) == TYPE_DICTIONARY:
@@ -171,7 +186,6 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 				ach[str(k)] = true
 	out["achievements"] = ach
 
-	# v2 daily migration
 	var raw_daily: Variant = raw.get("daily", {})
 	var d := _default_daily()
 	if typeof(raw_daily) == TYPE_DICTIONARY:
@@ -180,7 +194,6 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		d["claimed"] = bool(raw_daily.get("claimed", false))
 	out["daily"] = d
 
-	# v3 world intro flags migration
 	var raw_intros: Variant = raw.get("seen_world_intros", {"1": true})
 	var intros := {"1": true}
 	if typeof(raw_intros) == TYPE_DICTIONARY:
@@ -255,6 +268,13 @@ func get_world_stars(world_id: int) -> int:
 		s += get_level_stars(i)
 	return s
 
+func get_completed_world_count() -> int:
+	var c := 0
+	for w in range(1, TOTAL_WORLDS + 1):
+		if get_world_completed_count(w) >= 10:
+			c += 1
+	return c
+
 func has_seen_world_intro(world_id: int) -> bool:
 	var intros: Dictionary = data.get("seen_world_intros", {"1": true})
 	return bool(intros.get(str(world_id), false))
@@ -276,6 +296,17 @@ func get_stats() -> Dictionary:
 func get_total_powerups_used() -> int:
 	var st := get_stats()
 	return int(st["powerups_shield"]) + int(st["powerups_magnet"]) + int(st["powerups_time_warp"])
+
+func record_stat_attempt() -> void:
+	var st := get_stats()
+	st["total_attempts"] = int(st.get("total_attempts", 0)) + 1
+	save_data()
+
+func record_stat_distance(px: float) -> void:
+	if px <= 0.0:
+		return
+	var st := get_stats()
+	st["total_distance"] = float(st.get("total_distance", 0.0)) + px
 
 func record_stat_death() -> void:
 	var st := get_stats()
@@ -315,6 +346,16 @@ func spend_coins(amount: int) -> bool:
 
 func has_skin(skin_id: String) -> bool:
 	return data["purchased_skins"].has(skin_id)
+
+func get_owned_skin_count() -> int:
+	return (data["purchased_skins"] as Array).size()
+
+func grant_reward_skin(skin_id: String) -> bool:
+	if skin_id.is_empty() or has_skin(skin_id):
+		return false
+	data["purchased_skins"].append(skin_id)
+	save_data()
+	return true
 
 func purchase_skin(skin_id: String, price: int) -> bool:
 	if skin_id.is_empty() or price < 0:
@@ -394,6 +435,10 @@ func record_level_completion(
 	}
 
 func set_audio_setting(key: String, value: Variant) -> void:
-	if key in ["music_enabled", "sfx_enabled", "music_volume", "sfx_volume", "vibration_enabled", "reduced_motion", "high_contrast"]:
+	if key in [
+		"master_volume", "music_enabled", "sfx_enabled", "music_volume", "sfx_volume",
+		"vibration_enabled", "effects_quality", "screen_shake", "trail_intensity",
+		"reduced_motion", "high_contrast",
+	]:
 		data[key] = value
 		save_data()

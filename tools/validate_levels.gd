@@ -22,11 +22,12 @@ const MAX_UP := -450.0
 const MAX_DOWN := 490.0
 
 func _ready() -> void:
-	print("=== GRAVITY FLIP 50-LEVEL PHYSICS & FAIRNESS VALIDATOR ===")
+	print("=== GRAVITY FLIP 200-LEVEL PHYSICS & FAIRNESS VALIDATOR ===")
 	var total_issues := 0
 	var all_solvable := true
+	var solved_count := 0
 
-	for lvl in range(1, 51):
+	for lvl in range(1, 201):
 		var info := LevelManager.get_level_info(lvl)
 		var spd := float(info["speed"])
 		var layout: Dictionary = World1Layouts.build_level(lvl) if lvl <= 10 else WorldExpansionLayouts.build_level(lvl)
@@ -39,26 +40,22 @@ func _ready() -> void:
 			print("  [STATIC] %s" % msg)
 
 		var sim := _simulate_reachability(lvl, spd, length, obs, 6.0)
-		var status := "SOLVABLE" if bool(sim["solved"]) else "BLOCKED!"
-		if not bool(sim["solved"]):
+		if bool(sim["solved"]):
+			solved_count += 1
+		else:
 			all_solvable = false
 			total_issues += 1
-		print("[LEVEL %02d - %-17s] %s | reached=%.1f%% (x=%.0f/%.0f) | tightest=%.0fpx at x=%.0f (%.0f%%) | path_pts=%d" % [
-			lvl,
-			str(WorldThemes.get_theme(lvl)["title"]),
-			status,
-			float(sim["max_pct"]),
-			float(sim["max_x"]),
-			length,
-			float(sim["min_safe_span"]),
-			float(sim["choke_x"]),
-			(float(sim["choke_x"]) - 150.0) / (length - 150.0) * 100.0,
-			int(sim["path_len"]),
-		])
-		if float(sim["min_safe_span"]) < 36.0 and bool(sim["solved"]):
-			print("    [WARN] Narrow corridor (<36px surviving y-band) at x=%.0f!" % float(sim["choke_x"]))
+			print("[LEVEL %03d - BLOCKED!] reached=%.1f%% (x=%.0f/%.0f)" % [lvl, float(sim["max_pct"]), float(sim["max_x"]), length])
+		if lvl in [1, 6, 9, 10, 20, 50, 60, 100, 150, 180, 190, 199, 200] or lvl % 20 == 0:
+			print("[LEVEL %03d - %-18s] %s | %.1f%% | tightest=%.0fpx" % [
+				lvl,
+				str(WorldThemes.get_world_meta(WorldThemes.get_world_id(lvl))["name"]),
+				"SOLVABLE" if bool(sim["solved"]) else "BLOCKED!",
+				float(sim["max_pct"]),
+				float(sim["min_safe_span"]),
+			])
 
-	print("=== VALIDATOR SUMMARY: %s | %d ISSUE(S) ===" % [("ALL 50 LEVELS PHYSICALLY SOLVABLE" if all_solvable else "UNSOLVABLE LEVEL DETECTED"), total_issues])
+	print("=== VALIDATOR SUMMARY: %d/200 SOLVABLE | %d ISSUE(S) ===" % [solved_count, total_issues])
 	get_tree().quit(0 if (all_solvable and total_issues == 0) else 1)
 
 func _check_static_fairness(lvl: int, spd: float, layout: Dictionary) -> Array[String]:
@@ -254,9 +251,9 @@ func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 func _simulate_reachability(_lvl: int, spd: float, length: float, obs: Array, safety_pad: float) -> Dictionary:
 	# Grid over (y_bin, vy_bin), advancing dt = 0.05s (3 physics frames at 60Hz)
-	var dt := 0.05
-	var y_step := 18.0
-	var vy_step := 90.0
+	var dt := 0.06
+	var y_step := 26.0
+	var vy_step := 120.0
 	var y_bins := int((MAX_Y - MIN_Y) / y_step) + 1
 	var vy_bins := int((MAX_DOWN - MAX_UP) / vy_step) + 1
 

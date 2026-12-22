@@ -50,7 +50,8 @@ func _process(delta: float) -> void:
 	if _thrust_fade > 0.01:
 		if not _thrust_player.playing:
 			_thrust_player.play()
-		var vol := float(SaveManager.data["sfx_volume"]) * 0.28 * _thrust_fade
+		var master := float(SaveManager.data.get("master_volume", 1.0))
+		var vol := master * float(SaveManager.data["sfx_volume"]) * 0.28 * _thrust_fade
 		_thrust_player.volume_db = linear_to_db(maxf(vol, 0.0001))
 		_thrust_player.pitch_scale = lerpf(0.92, 1.18, _thrust_fade)
 	elif _thrust_player.playing:
@@ -60,8 +61,9 @@ func set_thrust_active(active: bool) -> void:
 	_thrust_active = active
 
 func apply_settings() -> void:
+	var master := float(SaveManager.data.get("master_volume", 1.0))
 	var music_on := bool(SaveManager.data["music_enabled"])
-	var music_vol := float(SaveManager.data["music_volume"]) * 0.42
+	var music_vol := master * float(SaveManager.data["music_volume"]) * 0.42
 	if music_on and music_vol > 0.001:
 		_music_player.volume_db = linear_to_db(music_vol)
 		if not _music_player.playing and _music_player.stream != null:
@@ -82,15 +84,14 @@ func set_world_music_pitch(world_id: int) -> void:
 	var target_pitch := 1.0
 	if world_id <= 10:
 		target_pitch = float(WORLD_MUSIC_PITCH.get(world_id, 1.0))
-	elif world_id == 50:
-		target_pitch = 0.86
+	elif world_id == 200:
+		target_pitch = 0.85
 	else:
 		var w := WorldThemes.get_world_id(world_id)
-		var base_p := {2: 0.94, 3: 0.98, 4: 0.88, 5: 1.08}
-		target_pitch = float(base_p.get(w, 1.0)) + float((world_id - 1) % 10) * 0.008
+		target_pitch = 0.86 + float((w * 7) % 11) * 0.025 + float((world_id - 1) % 10) * 0.005
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(_music_player, "pitch_scale", clampf(target_pitch, 0.80, 1.18), 0.45)
+	tw.tween_property(_music_player, "pitch_scale", clampf(target_pitch, 0.80, 1.20), 0.45)
 
 func start_music() -> void:
 	if _sounds.has("music") and _music_player.stream == null:
@@ -102,7 +103,8 @@ func play_sfx(sound_name: String, pitch_variance: float = 0.0, volume_scale: flo
 		return
 	if not _sounds.has(sound_name):
 		return
-	var vol := float(SaveManager.data["sfx_volume"]) * volume_scale
+	var master := float(SaveManager.data.get("master_volume", 1.0))
+	var vol := master * float(SaveManager.data["sfx_volume"]) * volume_scale
 	if vol <= 0.001:
 		return
 	var now_ms := Time.get_ticks_msec()
@@ -140,6 +142,7 @@ func vibrate(ms: int = 35) -> void:
 
 func _generate_all_audio() -> void:
 	_sounds["click"] = _make_click()
+	_sounds["flip"] = _make_click()
 	_sounds["locked"] = _make_locked()
 	_sounds["coin"] = _make_coin()
 	_sounds["star"] = _make_star()

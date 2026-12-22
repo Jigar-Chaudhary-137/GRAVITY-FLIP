@@ -7,14 +7,14 @@ extends Node2D
 
 @export var theme_id: int = 1:
 	set(value):
-		var raw_id := clampi(value, 1, 50)
+		var raw_id := clampi(value, 1, 200)
 		if raw_id <= 10:
 			theme_id = raw_id
-		elif raw_id == 50:
+		elif raw_id == 200:
 			theme_id = 10
 		else:
 			var w := WorldThemes.get_world_id(raw_id)
-			theme_id = 3 if w == 2 else (8 if w == 3 else (4 if w == 4 else 9))
+			theme_id = int(WorldThemes.get_world_meta(w)["bg_style"])
 		_theme = WorldThemes.get_theme(raw_id)
 		_generate_world_layers()
 		queue_redraw()

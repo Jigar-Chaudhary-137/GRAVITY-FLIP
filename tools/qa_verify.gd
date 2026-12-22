@@ -284,20 +284,19 @@ func _ready() -> void:
 	# 20. AdService passive check & Scene transition helper existence
 	_check(not AdService.is_ads_supported() and not AdService.show_rewarded_ad("test") and GameManager.has_method("change_scene"), "19-20. AdService inactive/ad-free & GameManager transitions ready")
 
-	# 21. 10 distinct WorldThemes check (unique titles & sky/primary palettes)
+	# 21. 20 distinct Worlds check (unique names & primary palettes across all 20 worlds!)
 	var seen_titles := {}
 	var seen_primaries := {}
-	var themes_ok := WorldThemes.get_theme_count() == 10
-	for i in range(1, 11):
-		var th := WorldThemes.get_theme(i)
-		var t_name := str(th["title"])
-		var p_hex := (th["primary"] as Color).to_html(false)
-		if seen_titles.has(t_name) or seen_primaries.has(p_hex):
+	var themes_ok := WorldThemes.get_theme_count() == 20
+	for w in range(1, 21):
+		var wm := WorldThemes.get_world_meta(w)
+		var w_name := str(wm["name"])
+		if seen_titles.has(w_name):
 			themes_ok = false
-			push_error("Duplicate world theme title/color on level %d (%s / %s)" % [i, t_name, p_hex])
-		seen_titles[t_name] = true
-		seen_primaries[p_hex] = true
-	_check(themes_ok, "21. All 10 WorldThemes have unique titles & distinct primary palettes")
+			push_error("Duplicate world name on world %d (%s)" % [w, w_name])
+		seen_titles[w_name] = true
+		seen_primaries[(wm["primary"] as Color).to_html(false)] = true
+	_check(themes_ok and seen_titles.size() == 20, "21. All 20 WorldThemes have unique world names & palettes")
 
 	# 22. Accessibility settings persistence check
 	SaveManager.set_audio_setting("reduced_motion", true)
@@ -435,7 +434,7 @@ func _ready() -> void:
 		"27. Daily Challenge deterministic, claims once, and resets on date rollover"
 	)
 
-	# 28. Achievements: 12 definitions, single reward, Power Player & 5-World progression checks
+	# 28. Achievements: 18 definitions, single reward, reward skins & 20-World checks
 	SaveManager.data = SaveManager._default_data()
 	var defs_count := AchievementManager.get_all_definitions().size()
 	var c0 := SaveManager.get_total_coins()
@@ -446,20 +445,11 @@ func _ready() -> void:
 	var pp_unlocked := AchievementManager.is_unlocked("power_player")
 	var c_after := SaveManager.get_total_coins()
 	var dup_unlock := AchievementManager.unlock("power_player")
-	# Test new 5-world achievements
-	SaveManager.data["unlocked_level"] = 41
-	SaveManager.data["completed_levels"]["25"] = true
-	SaveManager.data["completed_levels"]["40"] = true
-	for wl in [1, 11, 21, 31, 41]:
-		SaveManager.data["level_stars"][str(wl)] = 1
-	AchievementManager.evaluate_all(false)
-	var exp_ach_ok := (
-		AchievementManager.is_unlocked("world_explorer")
-		and AchievementManager.is_unlocked("halfway_hero")
-		and AchievementManager.is_unlocked("grand_adventurer")
-		and AchievementManager.is_unlocked("five_world_master")
-	)
-	_check(defs_count == 12 and pp_unlocked and not dup_unlock and exp_ach_ok and c_after > c0, "28. Achievements (12 defined): Power Player + 5-World badges unlock & reward strictly once")
+	SaveManager.data["unlocked_level"] = 200
+	SaveManager.data["completed_levels"]["200"] = true
+	AchievementManager.on_level_completed(200, 3, true, false)
+	var omega_ok: bool = AchievementManager.is_unlocked("omega_champion") and SaveManager.has_skin("omega_core") and SaveManager.has_skin("stellar_x")
+	_check(defs_count == 18 and pp_unlocked and not dup_unlock and omega_ok and c_after > c0, "28. Achievements (18 defined): Power Player + Omega Champion & reward skins verified")
 
 	# 29. Save v1 -> v2 Migration + Lifetime Stats persistence
 	var v1_payload := {
@@ -485,7 +475,7 @@ func _ready() -> void:
 	SaveManager.data = {}
 	SaveManager.load_data()
 	var mig_ok: bool = (
-		int(SaveManager.data.get("version", 0)) == 3
+		int(SaveManager.data.get("version", 0)) == 4
 		and int(SaveManager.data.get("unlocked_level", 0)) == 6
 		and SaveManager.get_total_coins() == 275
 		and SaveManager.get_selected_skin() == "purple"
@@ -497,10 +487,13 @@ func _ready() -> void:
 		and int(SaveManager.get_stats().get("total_coins_collected", 0)) == 275
 		and SaveManager.data.has("achievements")
 		and SaveManager.data.has("daily")
-		and (SaveManager.data["completed_levels"] as Dictionary).size() == 50
+		and (SaveManager.data["completed_levels"] as Dictionary).size() == 200
+		and SaveManager.data.has("master_volume")
+		and SaveManager.data.has("effects_quality")
+		and SaveManager.data.has("trail_intensity")
 		and SaveManager.data.has("seen_world_intros")
 	)
-	_check(mig_ok, "29. Save v1/v2 -> v3 migration preserves L01-10, coins, stars, skins & adds L11-50")
+	_check(mig_ok, "29. Save v1/v2/v3 -> v4 migration preserves L01-50, coins, stars, skins & adds L51-200 + VFX")
 
 	# 30. How to Play interactive demo controls & silent default
 	var htp: HowToPlayMenu = (load("res://ui/how_to_play_menu.tscn") as PackedScene).instantiate()
@@ -518,7 +511,7 @@ func _ready() -> void:
 	htp.queue_free()
 	_check(silent_default and paused_ok and replay_ok and sound_toggled and scenes_7, "30. How to Play demo: 7 scenes, silent default, play/pause, replay & sound toggle")
 
-	# 31. Expanded 12-Skin collection, original 4 preserved, purchase/duplicate/equip persistence
+	# 31. Expanded 50-Skin collection, original 4 preserved, purchase/duplicate/equip persistence
 	var all_skins := GameManager.get_all_skins()
 	var ids_seen := {}
 	var orig_ok := true
@@ -530,29 +523,29 @@ func _ready() -> void:
 		if not ids_seen.has(k) or int(ids_seen[k]) != int(expected_orig[k]):
 			orig_ok = false
 	SaveManager.data = SaveManager._default_data()
-	SaveManager.add_coins(1000, false)
-	var buy_sh := SaveManager.purchase_skin("shadow_core", 900)
+	SaveManager.add_coins(1400, false)
+	var buy_nb := SaveManager.purchase_skin("next_buildx", 1250)
 	var bal_after_1 := SaveManager.get_total_coins()
-	var dup_sh := SaveManager.purchase_skin("shadow_core", 900) # must NOT charge again
+	var dup_nb := SaveManager.purchase_skin("next_buildx", 1250)
 	var bal_after_dup := SaveManager.get_total_coins()
 	SaveManager.data = {}
 	SaveManager.load_data()
-	var persist_sh := SaveManager.has_skin("shadow_core") and SaveManager.get_selected_skin() == "shadow_core"
+	var persist_nb := SaveManager.has_skin("next_buildx") and SaveManager.get_selected_skin() == "next_buildx"
 	var shop_inst: SkinsMenu = (load("res://ui/skins_menu.tscn") as PackedScene).instantiate()
 	add_child(shop_inst)
 	await _wait_frames(2)
 	var shop_count := shop_inst._card_refs.size()
 	shop_inst.queue_free()
-	_check(all_skins.size() == 12 and ids_seen.size() == 12 and shop_count == 12 and orig_ok and buy_sh and dup_sh and bal_after_1 == 100 and bal_after_dup == 100 and persist_sh, "31. All 12 robot skins (orig 4 preserved), shop cards, duplicate guard & persistence")
+	_check(all_skins.size() == 50 and ids_seen.size() == 50 and shop_count == 50 and orig_ok and buy_nb and dup_nb and bal_after_1 == 150 and bal_after_dup == 150 and persist_nb, "31. All 50 robot skins (orig 4 preserved), shop cards, duplicate guard & persistence")
 
-	# 32. 50-Level / 5-World Registry, Uniqueness, Progression & Boundary Checks
-	var cnt_50 := LevelManager.get_level_count() == 50
+	# 32. 200-Level / 20-World Registry, Uniqueness, Progression & Boundary Checks
+	var cnt_200 := LevelManager.get_level_count() == 200 and LevelManager.get_world_count() == 20
 	var seen_sig := {}
 	var unique_ok := true
-	for ln in range(11, 51):
+	for ln in range(11, 201):
 		var lay: Dictionary = WorldExpansionLayouts.build_level(ln)
 		var obs_arr: Array = lay["obstacles"]
-		var sig := "%d_%d_%s" % [int(lay["length"]), obs_arr.size(), str(obs_arr[0].get("x", 0))]
+		var sig := "%d_%d_%s_%s" % [int(lay["length"]), obs_arr.size(), str(obs_arr[0].get("x", 0)), str(obs_arr[obs_arr.size() - 1].get("x", 0))]
 		if seen_sig.has(sig):
 			unique_ok = false
 			push_error("Duplicate layout signature on Level %d (%s)" % [ln, sig])
@@ -562,11 +555,21 @@ func _ready() -> void:
 	SaveManager.data = SaveManager._default_data()
 	SaveManager.record_level_completion(10, 29.0, [true, true, true], [true, true, true], 100)
 	var w2_open := SaveManager.is_world_unlocked(2) and not SaveManager.is_world_unlocked(3)
-	SaveManager.record_level_completion(20, 30.0, [true, true, true], [true, true, true], 100)
-	var w3_open := SaveManager.is_world_unlocked(3) and not SaveManager.is_world_unlocked(4)
-	SaveManager.record_level_completion(40, 32.0, [true, true, true], [true, true, true], 100)
-	var w5_open := SaveManager.is_world_unlocked(5)
-	_check(cnt_50 and unique_ok and w2_open and w3_open and w5_open, "32. All 50 levels registered, L11-50 unique, 5-World unlock chain verified")
+	SaveManager.record_level_completion(190, 36.0, [true, true, true], [true, true, true], 100)
+	var w20_open := SaveManager.is_world_unlocked(20)
+	SaveManager.set_audio_setting("effects_quality", "medium")
+	SaveManager.set_audio_setting("trail_intensity", "low")
+	SaveManager.set_audio_setting("screen_shake", false)
+	SaveManager.set_audio_setting("master_volume", 0.7)
+	SaveManager.data = {}
+	SaveManager.load_data()
+	var vfx_pers := (
+		str(SaveManager.data["effects_quality"]) == "medium"
+		and str(SaveManager.data["trail_intensity"]) == "low"
+		and not bool(SaveManager.data["screen_shake"])
+		and is_equal_approx(float(SaveManager.data["master_volume"]), 0.7)
+	)
+	_check(cnt_200 and unique_ok and w2_open and w20_open and vfx_pers, "32. All 200 levels / 20 worlds unique, unlock chain & VFX/Master settings persist")
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

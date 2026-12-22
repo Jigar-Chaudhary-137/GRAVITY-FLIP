@@ -35,7 +35,9 @@ var invuln_timer: float = 0.0
 var _shield_timer: Timer
 var _last_shield_hit_ms: int = -99999
 var _input_held: bool = false
+var _prev_input_held: bool = false
 var _touch_held: bool = false
+var _trail: MotionTrail
 var _thrust_blend: float = 0.0
 var _portal_target: Vector2 = Vector2.ZERO
 var _skin_accent: Color = Color("#00e5ff")
@@ -52,6 +54,18 @@ func _ready() -> void:
 	visual.set_state(RobotVisual.AnimState.IDLE)
 	velocity = Vector2.ZERO
 	_setup_particles()
+	_trail = MotionTrail.new()
+	_trail.name = "MotionTrail"
+	_trail.z_index = -1
+	add_child(_trail)
+	_apply_trail_colors()
+
+func _apply_trail_colors() -> void:
+	if _trail == null:
+		return
+	var s := GameManager.get_skin_data(SaveManager.get_selected_skin())
+	var tcol: Color = s.get("trail_color", s["flame_outer"])
+	_trail.set_colors(tcol, s["flame_inner"])
 
 func get_shield_remaining() -> float:
 	if not has_shield or _shield_timer == null or _shield_timer.is_stopped():
@@ -97,6 +111,7 @@ func apply_skin(skin_id: String) -> void:
 		visual.set_skin(skin_id)
 	if trail_particles != null:
 		_setup_particles()
+	_apply_trail_colors()
 
 func set_touch_held(held: bool) -> void:
 	_touch_held = held
@@ -124,6 +139,9 @@ func start_run(speed: float = 225.0) -> void:
 	visual.scale = Vector2.ONE
 	visual.rotation = 0.0
 	trail_particles.emitting = true
+	if _trail != null:
+		_trail.set_active(true)
+	_prev_input_held = false
 
 func activate_shield(duration: float = SHIELD_DURATION) -> bool:
 	# Timed 5-second shield: never stacks multiple timers; re-collecting refreshes timer to 5s!
@@ -204,6 +222,16 @@ func _physics_process(delta: float) -> void:
 
 	var key_held := Input.is_action_pressed("thrust")
 	_input_held = key_held or _touch_held
+
+	if _input_held != _prev_input_held:
+		_prev_input_held = _input_held
+		if _trail != null:
+			_trail.emit_flip_pulse(global_position, _input_held)
+		if is_active:
+			AudioManager.play_sfx("flip", 0.08, 0.22 if _input_held else 0.14)
+
+	if _trail != null:
+		_trail.add_point(global_position, delta)
 
 	# Smooth vertical acceleration (hold to rise / release to fall)
 	if _input_held:
@@ -297,6 +325,8 @@ func kill(bypass_shield: bool = false) -> void:
 	visual.set_state(RobotVisual.AnimState.DEATH)
 	death_particles.restart()
 	death_particles.emitting = true
+	if _trail != null:
+		_trail.set_active(false)
 
 	var tw := create_tween()
 	tw.tween_property(visual, "scale", Vector2(1.25, 0.78), 0.06)
@@ -327,4 +357,6 @@ func win(portal_center: Vector2) -> void:
 	visual.warp_active = false
 	visual.modulate.a = 1.0
 	visual.set_state(RobotVisual.AnimState.VICTORY)
+	if _trail != null:
+		_trail.set_active(false)
 	victory_reached.emit()

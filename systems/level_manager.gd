@@ -1,63 +1,37 @@
 extends Node
 
-## Central registry for all 5 Worlds and 50 playable levels in GRAVITY FLIP (Next BuildX).
-## World 01 (Levels 01–10) preserves every original handcrafted scene & theme verbatim.
-## Worlds 02–05 (Levels 11–50) use unique data-driven choreography via WorldExpansionLayouts.
+## Central registry for all 20 Worlds and 200 playable levels in GRAVITY FLIP 3.0 (Next BuildX).
+## World 01 (001–010) preserves every original handcrafted scene & theme verbatim.
+## Worlds 02–20 (011–200) use rich, non-repetitive choreography via WorldExpansionLayouts.
 
-const WORLD_NAMES := {
-	1: "NEON CITY",
-	2: "COSMIC FRONTIER",
-	3: "AQUA DIMENSION",
-	4: "INFERNO ZONE",
-	5: "FINAL DIMENSION",
+const WORLD_COUNT := 20
+const LEVEL_COUNT := 200
+
+const STAGE_PREFIX := {
+	2: ["ORBITAL", "ASTEROID", "PLASMA", "NEBULA", "STAR", "DEBRIS", "COMET", "PULSAR", "VOID", "FRONTIER"],
+	3: ["TIDAL", "CORAL", "BUBBLE", "PRESSURE", "TRENCH", "SUNKEN", "HYDRO", "ABYSSAL", "MAELSTROM", "OCEAN"],
+	4: ["MAGMA", "EMBER", "FURNACE", "BLAST", "LAVA", "CINDER", "HEAT", "VOLCANIC", "CORE", "INFERNO"],
+	5: ["RIFT", "GLITCH", "DATA", "PHASE", "ECHO", "STATIC", "PRISM", "QUANTUM", "EVENT", "FINAL"],
+	6: ["SKYLINE", "HIGHWAY", "TOWER", "SERVER", "FIBER", "METRO", "SYNTH", "DRONE", "CIRCUIT", "CENTRAL"],
+	7: ["GLACIER", "FROST", "ICICLE", "TUNDRA", "BLIZZARD", "CRYSTAL", "AURORA", "POLAR", "SHATTER", "FROZEN"],
+	8: ["ACID", "SLUDGE", "REACTOR", "HAZMAT", "VAPOR", "BARREL", "QUARANTINE", "MUTANT", "BREACH", "TOXIC"],
+	9: ["DUSK", "UMBRA", "ECLIPSE", "MIRAGE", "SHADE", "NOCTURNE", "PHANTOM", "TWILIGHT", "OBSIDIAN", "SHADOW"],
+	10: ["SUNLIT", "RELIC", "SANCTUM", "PILLAR", "OBELISK", "ALTAR", "VAULT", "CHAMBER", "CROWN", "TEMPLE"],
+	11: ["SPARK", "ARC", "VOLT", "THUNDER", "STATIC", "COIL", "CHARGE", "SURGE", "BOLT", "STORM"],
+	12: ["GEAR", "PISTON", "FOUNDRY", "COG", "TURBINE", "PRESS", "ENGINE", "CONVEYOR", "CRUSHER", "TITAN"],
+	13: ["QUARTZ", "OPAL", "SHARD", "GEODE", "FACET", "REFRACT", "BEAM", "AMETHYST", "SPIRE", "PRISM"],
+	14: ["FLARE", "CORONA", "HEAT", "EMBER", "SOLAR", "IGNITION", "INFERNAL", "RADIANT", "BLAZE", "APEX"],
+	15: ["INVERT", "TILT", "DRIFT", "SHIFT", "FLUX", "PARADOX", "WARP", "ORBIT", "CHAOS", "ANOMALY"],
+	16: ["GRID", "VECTOR", "MATRIX", "NODE", "BINARY", "CIPHER", "VERTEX", "PORTAL", "KERNEL", "NEXUS"],
+	17: ["EVENT", "HORIZON", "QUASAR", "DARK", "SINGULAR", "NEBULA", "STARLESS", "GRAVITON", "VOID", "GALAXY"],
+	18: ["SCALE", "FANG", "WYRM", "FLAME", "DRAKE", "TALON", "EMBER", "INFERNO", "WYVERN", "DRAGON"],
+	19: ["TICK", "CHRONO", "REWIND", "SPLIT", "EPOCH", "HOURGLASS", "PARADOX", "FRACTURE", "EON", "TIMELESS"],
+	20: ["ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "SIGMA", "NOVA", "ASCENT", "OMEGA"],
 }
 
-const EXPANSION_NAMES := {
-	# World 02: COSMIC FRONTIER (11–20)
-	11: ["ORBITAL DRIFT", "Enter the starfield"],
-	12: ["ASTEROID BELT", "Weave past spinning rock"],
-	13: ["PLASMA GATE", "Read the cosmic pulses"],
-	14: ["NEBULA PASS", "Thread the violet haze"],
-	15: ["STAR STATION", "Halfway through orbit"],
-	16: ["DEBRIS FIELD", "Split lanes in zero-G"],
-	17: ["COMET TRAIL", "Fast arc reversals"],
-	18: ["PULSAR BRIDGE", "Timed beam cadence"],
-	19: ["VOID GAUNTLET", "Twin rotors ahead"],
-	20: ["FRONTIER EXIT", "Break into the deep"],
-	# World 03: AQUA DIMENSION (21–30)
-	21: ["TIDAL ENTRY", "Dive beneath the surface"],
-	22: ["CORAL SPINNER", "Watch the rotating reefs"],
-	23: ["BUBBLE TUNNEL", "Hold steady in the duct"],
-	24: ["PRESSURE LOCK", "Time the blast doors"],
-	25: ["HALFWAY TRENCH", "Milestone in the abyss"],
-	26: ["SUNKEN RUINS", "Ancient twin routes"],
-	27: ["HYDRO PULSE", "Alternating current gates"],
-	28: ["ABYSSAL ARC", "Low-light precision run"],
-	29: ["MAELSTROM", "Turbulent combo sector"],
-	30: ["TRENCH GATE", "Ascend toward the fire"],
-	# World 04: INFERNO ZONE (31–40)
-	31: ["MAGMA VENT", "Feel the rising heat"],
-	32: ["EMBER RIDGE", "Skim the fiery spikes"],
-	33: ["FURNACE GEAR", "Spinning smelter blades"],
-	34: ["BLAST CHAMBER", "Heavy sliding blast walls"],
-	35: ["LAVA CONDUIT", "Keep cool in the core"],
-	36: ["CINDER ARCH", "Split volcanic tunnels"],
-	37: ["HEAT WAVE", "Rhythmic piston barriers"],
-	38: ["VOLCANIC RIFT", "Precision pulse crossings"],
-	39: ["CORE OVERDRIVE", "Relentless molten pace"],
-	40: ["INFERNO CROWN", "Gateway to the Rift"],
-	# World 05: FINAL DIMENSION (41–50)
-	41: ["RIFT BREACH", "Reality bends here"],
-	42: ["GLITCH SECTOR", "Trust the glowing rails"],
-	43: ["DATA STORM", "Sequential beam matrix"],
-	44: ["PHASE SHIFT", "Out-of-phase moving walls"],
-	45: ["ECHO CHAMBER", "Twin counter-rotors"],
-	46: ["STATIC ABYSS", "High-speed precision"],
-	47: ["PRISM CORRIDOR", "Multi-part gate weave"],
-	48: ["QUANTUM PULSE", "Expert timing symphony"],
-	49: ["EVENT HORIZON", "One step from mastery"],
-	50: ["FINAL SINGULARITY", "Ultimate Gravity Flip"],
-}
+const STAGE_SUFFIX := [
+	"ENTRY", "RUN", "PASS", "GATE", "TUNNEL", "SPIRE", "BRIDGE", "CHAMBER", "GAUNTLET", "CORE"
+]
 
 var LEVELS: Array[Dictionary] = []
 
@@ -77,29 +51,51 @@ func _build_registry() -> void:
 		{"num": 9, "world": 1, "name": "GLITCH WORLD", "subtitle": "Precision in cyberspace", "scene": "res://levels/world_1/level_09.tscn", "difficulty": "EXPERT", "speed": 250.0, "length": 7500.0, "par_time": 31.0, "bonus_coins": 60},
 		{"num": 10, "world": 1, "name": "FINAL SINGULARITY", "subtitle": "Master the flip", "scene": "res://levels/world_1/level_10.tscn", "difficulty": "FINAL", "speed": 256.0, "length": 8200.0, "par_time": 33.2, "bonus_coins": 100},
 	]
-	for n in range(11, 51):
+	for n in range(11, LEVEL_COUNT + 1):
 		var w := WorldThemes.get_world_id(n)
 		var sub := (n - 1) % 10
-		var pair: Array = EXPANSION_NAMES[n]
-		var spd := 232.0 + float(w - 2) * 8.0 + float(sub) * 1.4
-		if n == 50:
-			spd = 268.0
-		var length := 5600.0 + float(w - 2) * 650.0 + float(sub) * 160.0
-		if n == 50:
-			length = 9400.0
+		var wm := WorldThemes.get_world_meta(w)
+		var pref_arr: Array = STAGE_PREFIX.get(w, ["SECTOR"])
+		var title := "%s %s" % [str(pref_arr[sub]), str(STAGE_SUFFIX[(sub + w) % STAGE_SUFFIX.size()])]
+		var subtitle := str(wm["tagline"])
+		if n == 200:
+			title = "OMEGA SINGULARITY"
+			subtitle = "The Last Flip"
+		elif sub == 9:
+			title = "%s FINALE" % str(pref_arr[9])
+			subtitle = "Clear to unlock World %02d" % mini(20, w + 1)
+
+		# Balanced, fun difficulty curve (choreography drives difficulty, not brutal speed!)
+		var spd := 228.0 + float(w - 2) * 2.2 + float(sub) * 0.8
+		if n == 200:
+			spd = 276.0
+		var length := 5600.0 + float((w - 2) % 4) * 450.0 + float(sub) * 180.0 + float(w) * 75.0
+		if n == 200:
+			length = 10400.0
 		var est := (length - 150.0) / spd
-		var par_t := snappedf(est + 2.4, 0.1)
-		var diff := "MEDIUM" if w == 2 else ("HARD" if w == 3 else ("EXPERT" if w == 4 else ("FINAL" if n == 50 else "MASTER")))
-		var bonus := 30 + (w - 1) * 15 + sub * 2
-		if n in [20, 30, 40]:
-			bonus += 45
-		elif n == 50:
-			bonus = 250
+		var par_t := snappedf(est + 2.6, 0.1)
+
+		var diff := "EASY"
+		if n <= 20: diff = "EASY"
+		elif n <= 50: diff = "MEDIUM"
+		elif n <= 90: diff = "MEDIUM"
+		elif n <= 130: diff = "HARD"
+		elif n <= 160: diff = "HARD"
+		elif n <= 190: diff = "EXPERT"
+		elif n < 200: diff = "MASTER"
+		else: diff = "OMEGA"
+
+		var bonus := 22 + w * 4 + sub * 2
+		if sub == 9 and n < 200:
+			bonus += 50
+		elif n == 200:
+			bonus = 500
+
 		LEVELS.append({
 			"num": n,
 			"world": w,
-			"name": str(pair[0]),
-			"subtitle": str(pair[1]),
+			"name": title,
+			"subtitle": subtitle,
 			"scene": "res://levels/world_generic.tscn",
 			"difficulty": diff,
 			"speed": spd,
@@ -114,7 +110,7 @@ func get_level_count() -> int:
 	return LEVELS.size()
 
 func get_world_count() -> int:
-	return 5
+	return WORLD_COUNT
 
 func get_level_info(level_num: int) -> Dictionary:
 	if LEVELS.is_empty():
@@ -123,7 +119,7 @@ func get_level_info(level_num: int) -> Dictionary:
 	return LEVELS[idx]
 
 func get_world_name(world_id: int) -> String:
-	return str(WORLD_NAMES.get(clampi(world_id, 1, 5), "NEON CITY"))
+	return str(WorldThemes.get_world_meta(world_id)["name"])
 
 func has_next_level(level_num: int) -> bool:
 	return level_num < get_level_count()

@@ -131,6 +131,7 @@ func _start_gameplay() -> void:
 	_used_shield_this_run = false
 	GameManager.reset_hazard_time_scale()
 	_active_pointers.clear()
+	SaveManager.record_stat_attempt()
 	_player.start_run(float(_level_info["speed"]))
 	_hud.set_powerup_status(0.0, PlayerController.SHIELD_DURATION, 0.0, MAGNET_DURATION, 0.0, TIME_WARP_DURATION)
 
@@ -190,6 +191,7 @@ func _process(delta: float) -> void:
 
 	if _is_running and not _is_ended:
 		_run_time += delta
+		SaveManager.record_stat_distance(float(_level_info["speed"]) * delta)
 		var progress := (_player.global_position.x - 150.0) / maxf(1.0, _level.level_length - 150.0)
 		_hud.set_progress(progress)
 
@@ -246,7 +248,8 @@ func _on_powerup_collected(kind: String) -> void:
 	activate_powerup(kind)
 
 func _on_shield_absorbed() -> void:
-	_shake_amount = 3.0 if bool(SaveManager.data.get("reduced_motion", false)) else 7.0
+	var shake_ok := bool(SaveManager.data.get("screen_shake", true))
+	_shake_amount = 0.0 if not shake_ok else (3.0 if bool(SaveManager.data.get("reduced_motion", false)) else 7.0)
 	_hud.set_powerup_status(_player.get_shield_remaining(), PlayerController.SHIELD_DURATION, _magnet_timer, MAGNET_DURATION, _warp_timer, TIME_WARP_DURATION)
 
 func _on_star_collected(star_index: int) -> void:
@@ -274,7 +277,8 @@ func _on_player_died() -> void:
 		_warp_overlay.color.a = 0.0
 	_active_pointers.clear()
 	_player.set_touch_held(false)
-	_shake_amount = 4.0 if bool(SaveManager.data.get("reduced_motion", false)) else 11.0
+	var shake_ok := bool(SaveManager.data.get("screen_shake", true))
+	_shake_amount = 0.0 if not shake_ok else (4.0 if bool(SaveManager.data.get("reduced_motion", false)) else 11.0)
 	SaveManager.record_stat_death()
 	SaveManager.record_stat_playtime(_run_time)
 	DailyManager.on_run_survived(_run_time)

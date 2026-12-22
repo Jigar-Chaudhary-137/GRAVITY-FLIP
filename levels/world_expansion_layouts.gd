@@ -1,231 +1,273 @@
 class_name WorldExpansionLayouts
 extends RefCounted
 
-## Unique, mathematically fair, physics-verified level layouts for Worlds 02–05 (Levels 11–50).
-## Every level has a distinct obstacle choreography, speed, length, collectible arcs, 3 stars,
-## balanced power-ups (5s Shield, Magnet, Time Warp), synchronized partial lasers (>=184px bypass),
-## and rail-clamped moving walls inside [116, 876].
+## Non-repetitive level choreography engine for Worlds 02–20 (Levels 011–200).
+## Combines 18 distinct obstacle pattern modules (upper/lower spike tunnels, zigzag gates,
+## alternating spikes, narrow ducts, staircases, twin moving doors, rotating hazards,
+## synchronized partial lasers, split islands, breather-to-challenge waves, and Level 200 finale).
+## Every laser uses arrival-sync + >=184px physical bypass lane; moving walls stay strictly in [116, 876].
 
 const TOP := 116.0
 const BOT := 876.0
 const MID := 496.0
 
+# 18 distinct choreography modules
+const WORLD_SIGNATURES := {
+	2: ["wide_gate_up", "rot_single", "laser_high", "split_island", "stair_up", "mwall_single", "rot_twin", "diamond_wave"],
+	3: ["duct_mid", "spike_alt", "mwall_twin", "duct_low", "laser_low", "split_spiked", "zigzag_triple", "spike_tunnel"],
+	4: ["spike_tunnel", "spike_alt", "laser_mid_pair", "rot_single", "stair_down", "mwall_single", "spike_lower_run", "rot_twin"],
+	5: ["zigzag_triple", "laser_mid_pair", "mwall_twin", "rot_quad", "stair_up", "spike_upper_run", "split_spiked", "diamond_wave"],
+	6: ["wide_gate_low", "stair_up", "duct_mid", "laser_high", "mwall_single", "spike_lower_run", "zigzag_triple", "split_island"],
+	7: ["duct_high", "spike_upper_run", "rot_single", "laser_low", "spike_alt", "duct_low", "diamond_wave", "mwall_twin"],
+	8: ["spike_tunnel", "split_spiked", "laser_mid_pair", "mwall_single", "spike_lower_run", "stair_down", "rot_single", "zigzag_triple"],
+	9: ["rot_single", "laser_high", "duct_mid", "rot_twin", "spike_alt", "mwall_twin", "laser_low", "rot_quad"],
+	10: ["stair_up", "diamond_wave", "split_island", "laser_mid_pair", "duct_high", "rot_twin", "spike_tunnel", "stair_down"],
+	11: ["laser_high", "laser_low", "rot_quad", "zigzag_triple", "laser_mid_pair", "spike_alt", "mwall_single", "rot_twin"],
+	12: ["mwall_single", "mwall_twin", "duct_low", "stair_down", "rot_single", "spike_tunnel", "split_spiked", "mwall_twin"],
+	13: ["diamond_wave", "split_island", "stair_up", "rot_single", "duct_mid", "laser_high", "spike_upper_run", "rot_twin"],
+	14: ["spike_tunnel", "spike_lower_run", "rot_quad", "laser_mid_pair", "stair_up", "mwall_twin", "spike_alt", "rot_twin"],
+	15: ["zigzag_triple", "stair_down", "stair_up", "rot_twin", "laser_low", "mwall_single", "diamond_wave", "duct_high"],
+	16: ["duct_mid", "laser_mid_pair", "mwall_twin", "zigzag_triple", "split_spiked", "laser_high", "rot_quad", "diamond_wave"],
+	17: ["rot_twin", "rot_quad", "laser_mid_pair", "split_island", "mwall_single", "spike_alt", "diamond_wave", "duct_low"],
+	18: ["spike_tunnel", "rot_quad", "mwall_twin", "stair_down", "spike_upper_run", "laser_mid_pair", "rot_twin", "zigzag_triple"],
+	19: ["mwall_twin", "laser_high", "laser_low", "rot_quad", "duct_mid", "zigzag_triple", "mwall_single", "stair_up"],
+	20: ["zigzag_triple", "rot_quad", "mwall_twin", "laser_mid_pair", "spike_tunnel", "split_spiked", "stair_down", "diamond_wave"],
+}
+
 static func build_level(level_num: int) -> Dictionary:
-	var n := clampi(level_num, 11, 50)
+	var n := clampi(level_num, 11, 200)
 	var world_id := WorldThemes.get_world_id(n)
-	var sub := (n - 1) % 10 # 0..9 within world
+	var sub := (n - 1) % 10
 	var info := LevelManager.get_level_info(n)
 	var spd := float(info["speed"])
 	var length := float(info["length"])
-	var primary: Color = WorldThemes.get_theme(n)["primary"]
-	var secondary: Color = WorldThemes.get_theme(n)["secondary"]
+	var theme := WorldThemes.get_theme(n)
+	var primary: Color = theme["primary"]
+	var secondary: Color = theme["secondary"]
 
-	# Deterministic level-unique seed (guarantees every level 11..50 has a unique arrangement!)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = n * 9781 + world_id * 1337 + 42050
+	rng.seed = n * 16411 + world_id * 3571 + 91873
 
 	var obs: Array = []
 	var coins: Array = []
 	var stars: Array = []
 	var powerups: Array = []
-
-	# Opening welcoming coin trail leading into the world's first signature obstacle
-	var open_y := lerpf(380.0, 610.0, rng.randf())
-	coins.append_array(_coin_arc(340.0, 660.0, MID, open_y, 5, rng.randf_range(-55.0, 65.0)))
-
-	# Build distinct sequential choreography modules from x=760 up to x=length-680
-	var x := 780.0
-	var max_x := length - 660.0
-	var sec_idx := 0
 	var star_candidates: Array[Vector2] = []
 	var pu_candidates: Array[Dictionary] = []
+
+	# Opening guiding wave + optional decorative upper/lower spike preview
+	var entry_y := lerpf(360.0, 620.0, rng.randf())
+	coins.append_array(_coin_arc(340.0, 680.0, MID, entry_y, 5, rng.randf_range(-60.0, 70.0)))
+	if n >= 15 and n % 2 == 1:
+		obs.append(_spike(560.0, BOT, 3, true, 34.0, 42.0))
+	elif n >= 20:
+		obs.append(_spike(560.0, TOP, 3, false, 34.0, 42.0))
+
+	var sig_pool: Array = WORLD_SIGNATURES.get(world_id, WORLD_SIGNATURES[2])
+	var x := 790.0
+	var max_x := length - (920.0 if n == 200 else 650.0)
+	var sec_idx := 0
+	var last_mod := ""
 	var pu_cycle := ["shield", "magnet", "time_warp"]
-	var pu_offset := sub % 3
+	var pu_off := (n + world_id) % 3
 
 	while x < max_x - 360.0:
-		var slot_mod := _pick_module(world_id, sub, sec_idx, rng)
+		# Pick a genuinely varied module (never repeating the exact same pattern back-to-back!)
+		var mod_name := str(sig_pool[(sec_idx * 3 + sub + rng.randi_range(0, sig_pool.size() - 1)) % sig_pool.size()])
+		if mod_name == last_mod:
+			mod_name = str(sig_pool[(sec_idx + sub + 1) % sig_pool.size()])
+		last_mod = mod_name
+
 		var col: Color = primary if (sec_idx % 2 == 0) else secondary
-		match slot_mod:
+		match mod_name:
 			"wide_gate_up":
-				# Upper safe channel (gap height 210..240px)
-				var gh := rng.randf_range(210.0, 240.0)
-				var gt := rng.randf_range(160.0, 270.0)
+				var gh := rng.randf_range(205.0, 238.0)
+				var gt := rng.randf_range(155.0, 265.0)
 				obs.append_array(_gate(x, 78.0, gt, gt + gh, col))
-				coins.append_array(_coin_line(x - 40.0, x + 120.0, gt + gh * 0.5, 4))
+				coins.append_array(_coin_line(x - 35.0, x + 115.0, gt + gh * 0.5, 4))
 				star_candidates.append(Vector2(x + 39.0, gt + gh * 0.5))
-				x += 440.0
+				x += 430.0
 			"wide_gate_low":
-				var gh := rng.randf_range(210.0, 240.0)
-				var gb := rng.randf_range(710.0, 820.0)
+				var gh := rng.randf_range(205.0, 238.0)
+				var gb := rng.randf_range(715.0, 825.0)
 				obs.append_array(_gate(x, 78.0, gb - gh, gb, col))
-				coins.append_array(_coin_line(x - 40.0, x + 120.0, gb - gh * 0.5, 4))
+				coins.append_array(_coin_line(x - 35.0, x + 115.0, gb - gh * 0.5, 4))
 				star_candidates.append(Vector2(x + 39.0, gb - gh * 0.5))
+				x += 430.0
+			"zigzag_triple":
+				obs.append_array(_gate(x, 70.0, 175.0, 405.0, primary))
+				obs.append(_spike(x + 35.0, BOT, 3, true, 32.0, 38.0))
+				obs.append_array(_gate(x + 300.0, 70.0, 560.0, 795.0, secondary))
+				obs.append(_spike(x + 335.0, TOP, 3, false, 32.0, 38.0))
+				obs.append_array(_gate(x + 600.0, 70.0, 285.0, 520.0, primary))
+				coins.append_array(_coin_line(x - 10.0, x + 80.0, 290.0, 3))
+				coins.append_array(_coin_line(x + 290.0, x + 380.0, 675.0, 3))
+				coins.append_array(_coin_line(x + 590.0, x + 680.0, 402.0, 3))
+				star_candidates.append(Vector2(x + 335.0, 675.0))
+				x += 880.0
+			"stair_up":
+				obs.append_array(_gate(x, 68.0, 560.0, 795.0, primary))
+				obs.append_array(_gate(x + 290.0, 68.0, 390.0, 625.0, secondary))
+				obs.append_array(_gate(x + 580.0, 68.0, 210.0, 445.0, primary))
+				coins.append_array(_coin_arc(x + 34.0, x + 614.0, 675.0, 325.0, 6, 35.0))
+				star_candidates.append(Vector2(x + 614.0, 325.0))
+				x += 860.0
+			"stair_down":
+				obs.append_array(_gate(x, 68.0, 210.0, 445.0, secondary))
+				obs.append_array(_gate(x + 290.0, 68.0, 390.0, 625.0, primary))
+				obs.append_array(_gate(x + 580.0, 68.0, 560.0, 795.0, secondary))
+				coins.append_array(_coin_arc(x + 34.0, x + 614.0, 325.0, 675.0, 6, -35.0))
+				star_candidates.append(Vector2(x + 324.0, 505.0))
+				x += 860.0
+			"spike_tunnel":
+				obs.append(_spike(x + 90.0, TOP, 6, false, 34.0, 44.0))
+				obs.append(_spike(x + 90.0, BOT, 6, true, 34.0, 44.0))
+				coins.append_array(_coin_line(x - 10.0, x + 190.0, MID, 5))
+				pu_candidates.append({"x": x + 90.0, "y": MID, "kind": pu_cycle[(pu_off + sec_idx) % 3]})
+				x += 430.0
+			"spike_alt":
+				obs.append(_spike(x + 40.0, BOT, 4, true, 34.0, 46.0))
+				obs.append(_spike(x + 260.0, TOP, 4, false, 34.0, 46.0))
+				obs.append(_spike(x + 480.0, BOT, 4, true, 34.0, 46.0))
+				coins.append_array(_coin_arc(x + 40.0, x + 480.0, 540.0, 540.0, 5, 160.0))
+				star_candidates.append(Vector2(x + 260.0, 640.0))
+				x += 720.0
+			"spike_upper_run":
+				obs.append(_spike(x + 110.0, TOP, 7, false, 34.0, 48.0))
+				obs.append(_block(x + 20.0, 580.0, 180.0, BOT, col))
+				coins.append_array(_coin_line(x + 20.0, x + 200.0, 410.0, 4))
+				x += 440.0
+			"spike_lower_run":
+				obs.append(_spike(x + 110.0, BOT, 7, true, 34.0, 48.0))
+				obs.append(_block(x + 20.0, TOP, 180.0, 390.0, col))
+				coins.append_array(_coin_line(x + 20.0, x + 200.0, 575.0, 4))
 				x += 440.0
 			"split_island":
-				# Center floating island — fly over OR under freely!
-				var iy := rng.randf_range(405.0, 465.0)
-				var ih := rng.randf_range(115.0, 145.0)
-				obs.append(_block(x, iy, 150.0, iy + ih, col))
-				if world_id >= 3:
-					obs.append(_spike(x + 75.0, iy, 3, true, 30.0, 36.0))
-				coins.append_array(_coin_line(x - 10.0, x + 160.0, clampf(iy - 95.0, TOP + 70.0, MID), 4))
-				coins.append_array(_coin_line(x - 10.0, x + 160.0, clampf(iy + ih + 95.0, MID, BOT - 70.0), 4))
-				star_candidates.append(Vector2(x + 75.0, clampf(iy + ih + 95.0, MID, BOT - 80.0)))
+				var iy := rng.randf_range(410.0, 470.0)
+				obs.append(_block(x, iy, 160.0, iy + 120.0, col))
+				coins.append_array(_coin_line(x, x + 160.0, clampf(iy - 95.0, TOP + 70.0, MID), 4))
+				coins.append_array(_coin_line(x, x + 160.0, clampf(iy + 215.0, MID, BOT - 70.0), 4))
+				star_candidates.append(Vector2(x + 80.0, clampf(iy - 95.0, TOP + 70.0, MID)))
+				x += 480.0
+			"split_spiked":
+				var iy := 420.0
+				obs.append(_block(x, iy, 165.0, iy + 125.0, col))
+				obs.append(_spike(x + 82.0, iy, 3, true, 32.0, 38.0))
+				obs.append(_spike(x + 82.0, iy + 125.0, 3, false, 32.0, 38.0))
+				coins.append_array(_coin_line(x - 10.0, x + 175.0, 235.0, 4))
+				coins.append_array(_coin_line(x - 10.0, x + 175.0, 745.0, 4))
+				star_candidates.append(Vector2(x + 82.0, 235.0))
+				x += 500.0
+			"duct_mid":
+				obs.append(_block(x, TOP, 330.0, 382.0, col))
+				obs.append(_block(x, 606.0, 330.0, BOT, col))
+				coins.append_array(_coin_line(x + 40.0, x + 290.0, 494.0, 5))
+				star_candidates.append(Vector2(x + 165.0, 494.0))
+				x += 570.0
+			"duct_high":
+				obs.append(_block(x, TOP, 320.0, 210.0, col))
+				obs.append(_block(x, 428.0, 320.0, BOT, col))
+				coins.append_array(_coin_line(x + 35.0, x + 285.0, 319.0, 5))
+				star_candidates.append(Vector2(x + 160.0, 319.0))
+				x += 560.0
+			"duct_low":
+				obs.append(_block(x, TOP, 320.0, 558.0, col))
+				obs.append(_block(x, 774.0, 320.0, BOT, col))
+				coins.append_array(_coin_line(x + 35.0, x + 285.0, 666.0, 5))
+				star_candidates.append(Vector2(x + 160.0, 666.0))
+				x += 560.0
+			"rot_single":
+				var ry := rng.randf_range(310.0, 680.0)
+				obs.append(_rot(x + 95.0, ry, rng.randf_range(82.0, 96.0), 2, (1.7 + float(sub) * 0.05) * (1.0 if sec_idx % 2 == 0 else -1.0), rng.randf_range(0.0, TAU)))
+				var sy := 220.0 if ry > MID else 770.0
+				coins.append_array(_coin_arc(x - 30.0, x + 220.0, sy, sy, 4, 24.0 if sy < MID else -24.0))
+				star_candidates.append(Vector2(x + 95.0, sy))
+				x += 460.0
+			"rot_twin":
+				obs.append(_rot(x + 60.0, 290.0, 82.0, 2, 1.95, 0.2))
+				obs.append(_rot(x + 320.0, 700.0, 82.0, 2, -1.95, 1.0))
+				coins.append_array(_coin_arc(x - 10.0, x + 390.0, 630.0, 340.0, 5, 35.0))
+				star_candidates.append(Vector2(x + 190.0, MID))
+				x += 620.0
+			"rot_quad":
+				obs.append(_rot(x + 110.0, MID, 90.0, 4, 1.48 * (1.0 if sec_idx % 2 == 0 else -1.0), rng.randf_range(0.0, TAU)))
+				coins.append_array(_coin_line(x, x + 220.0, 225.0, 4))
+				coins.append_array(_coin_line(x, x + 220.0, 765.0, 4))
+				star_candidates.append(Vector2(x + 110.0, 225.0))
 				x += 490.0
-			"asteroid_rot":
-				# Rotating cosmic asteroid / coral / furnace / energy field
-				var ry := rng.randf_range(295.0, 695.0)
-				var blen := rng.randf_range(80.0, 96.0)
-				var bcnt := 4 if (sub >= 4 or world_id == 5) and rng.randf() > 0.45 else 2
-				var rspd := (1.35 + float(world_id) * 0.14 + float(sub) * 0.03) * (1.0 if sec_idx % 2 == 0 else -1.0)
-				obs.append(_rot(x + 90.0, ry, blen, bcnt, rspd, rng.randf_range(0.0, TAU)))
-				var safe_y := 220.0 if ry > MID else 765.0
-				coins.append_array(_coin_arc(x - 40.0, x + 220.0, safe_y, safe_y, 4, 24.0 if safe_y < MID else -24.0))
-				star_candidates.append(Vector2(x + 90.0, safe_y))
-				x += 470.0
-			"twin_rot":
-				# Offset dual rotators with generous center wave
-				obs.append(_rot(x + 60.0, 290.0, 82.0, 2, 1.85, 0.2))
-				obs.append(_rot(x + 310.0, 700.0, 82.0, 2, -1.85, 1.0))
-				coins.append_array(_coin_arc(x - 20.0, x + 380.0, 620.0, 340.0, 5, 35.0))
-				star_candidates.append(Vector2(x + 185.0, MID))
-				x += 610.0
 			"laser_high":
-				# Synchronized partial upper laser with >=220px guaranteed lower bypass!
-				var yb := rng.randf_range(515.0, 585.0)
-				obs.append(_sync_laser(x + 60.0, TOP + 18.0, yb, spd, 2.05, 0.58, 0.92))
-				coins.append_array(_coin_line(x - 30.0, x + 150.0, 725.0, 4))
-				star_candidates.append(Vector2(x + 60.0, 710.0))
+				obs.append(_sync_laser(x + 65.0, TOP + 18.0, rng.randf_range(520.0, 575.0), spd, 2.05, 0.58, 0.92))
+				coins.append_array(_coin_line(x - 25.0, x + 155.0, 725.0, 4))
 				x += 420.0
 			"laser_low":
-				# Synchronized partial lower laser with >=220px guaranteed upper bypass!
-				var yt := rng.randf_range(385.0, 455.0)
-				obs.append(_sync_laser(x + 60.0, yt, BOT - 18.0, spd, 2.05, 0.58, 0.92))
-				coins.append_array(_coin_line(x - 30.0, x + 150.0, 250.0, 4))
-				star_candidates.append(Vector2(x + 60.0, 265.0))
+				obs.append(_sync_laser(x + 65.0, rng.randf_range(395.0, 455.0), BOT - 18.0, spd, 2.05, 0.58, 0.92))
+				coins.append_array(_coin_line(x - 25.0, x + 155.0, 245.0, 4))
 				x += 420.0
 			"laser_mid_pair":
-				# Center pulsing barrier leaving BOTH top & bottom >=185px open!
 				obs.append(_sync_laser(x + 70.0, 304.0, 688.0, spd, 2.1, 0.58, 0.90))
-				coins.append_array(_coin_line(x - 20.0, x + 160.0, 210.0, 3))
-				coins.append_array(_coin_line(x - 20.0, x + 160.0, 780.0, 3))
+				coins.append_array(_coin_line(x - 15.0, x + 160.0, 210.0, 3))
+				coins.append_array(_coin_line(x - 15.0, x + 160.0, 780.0, 3))
 				x += 420.0
 			"mwall_single":
-				# Predictable rail-clamped vertical moving barrier (never clips rails!)
-				var mspd := 1.38 + float(world_id) * 0.08 + float(sub) * 0.025
-				obs.append(_mwall(x + 70.0, 216.0, 640.0, 48.0, 160.0, mspd, rng.randf_range(0.0, TAU)))
-				coins.append_array(_coin_line(x - 40.0, x + 170.0, MID, 4))
-				pu_candidates.append({"x": x - 90.0, "y": MID, "kind": pu_cycle[(pu_offset + sec_idx) % 3]})
+				obs.append(_mwall(x + 70.0, 216.0, 640.0, 48.0, 158.0, 1.48 + float(sub) * 0.03, rng.randf_range(0.0, TAU)))
+				coins.append_array(_coin_line(x - 35.0, x + 170.0, MID, 4))
+				pu_candidates.append({"x": x - 85.0, "y": MID, "kind": pu_cycle[(pu_off + sec_idx) % 3]})
 				x += 450.0
 			"mwall_twin":
-				# Opposite-phase twin moving doors (fun predictable rhythm)
-				var mspd := 1.48 + float(world_id) * 0.08
-				obs.append(_mwall(x + 60.0, 216.0, 640.0, 46.0, 155.0, mspd, 0.0))
-				obs.append(_mwall(x + 340.0, 216.0, 640.0, 46.0, 155.0, mspd, PI))
+				obs.append(_mwall(x + 60.0, 216.0, 640.0, 46.0, 154.0, 1.58, 0.0))
+				obs.append(_mwall(x + 340.0, 216.0, 640.0, 46.0, 154.0, 1.58, PI))
 				coins.append_array(_coin_arc(x + 40.0, x + 360.0, 340.0, 620.0, 5, 30.0))
-				star_candidates.append(Vector2(x + 200.0, 290.0))
+				star_candidates.append(Vector2(x + 200.0, 285.0))
 				x += 610.0
-			"spike_channel":
-				# Opposing spike strips leaving a wide safe middle corridor
-				obs.append(_spike(x + 80.0, TOP, 5, false, 34.0, 44.0))
-				obs.append(_spike(x + 80.0, BOT, 5, true, 34.0, 44.0))
-				coins.append_array(_coin_line(x - 20.0, x + 180.0, MID, 5))
-				pu_candidates.append({"x": x + 80.0, "y": MID, "kind": pu_cycle[(pu_offset + sec_idx) % 3]})
-				x += 420.0
-			"aqua_tunnel":
-				# Smooth horizontal pressure tunnel (height 215px)
-				var ty := rng.randf_range(290.0, 450.0)
-				var th := 215.0
-				obs.append(_block(x, TOP, 340.0, ty, col))
-				obs.append(_block(x, ty + th, 340.0, BOT, col))
-				coins.append_array(_coin_line(x + 45.0, x + 295.0, ty + th * 0.5, 5))
-				star_candidates.append(Vector2(x + 170.0, ty + th * 0.5))
-				x += 580.0
-			"stepped_wave":
-				# Rhythmic high-to-low alternating gates (wide 220px gaps)
-				obs.append_array(_gate(x, 72.0, 195.0, 425.0, primary))
-				obs.append_array(_gate(x + 310.0, 72.0, 520.0, 750.0, secondary))
-				coins.append_array(_coin_arc(x + 40.0, x + 350.0, 310.0, 635.0, 5, -25.0))
-				x += 620.0
-
-		# Add clean breathing gap between sections
+			"diamond_wave":
+				# Floating neon diamond-style coin arc between two alternating half-pillars
+				obs.append(_block(x, TOP, 64.0, 340.0, primary))
+				obs.append(_block(x + 240.0, 645.0, 64.0, BOT, secondary))
+				obs.append(_spike(x + 32.0, 340.0, 2, false, 30.0, 34.0))
+				obs.append(_spike(x + 272.0, 645.0, 2, true, 30.0, 34.0))
+				coins.append_array(_coin_line(x - 10.0, x + 80.0, 560.0, 3))
+				coins.append_array(_coin_line(x + 220.0, x + 310.0, 360.0, 3))
+				star_candidates.append(Vector2(x + 150.0, 490.0))
+				x += 560.0
 		sec_idx += 1
 
-	# Final signature runway leading into ExitPortal (clear & celebratory!)
-	var run_x := maxf(x, length - 420.0)
-	var portal_y := MID if (n % 3 == 0 or n == 50) else (420.0 if n % 2 == 0 else 560.0)
-	if n == 50:
-		# Grand Level 50 Singularity Runway: dual opposing spike edges + golden victory arc!
-		obs.append(_spike(length - 440.0, TOP, 5, false, 34.0, 44.0))
-		obs.append(_spike(length - 440.0, BOT, 5, true, 34.0, 44.0))
-		coins.append_array(_coin_arc(length - 580.0, length - 180.0, MID, MID, 7, 80.0))
+	# Final Portal Approach (Grand 200 Finale Runway!)
+	var portal_y := MID if (n == 200 or n % 3 == 0) else (415.0 if n % 2 == 0 else 565.0)
+	if n == 200:
+		obs.append(_sync_laser(length - 780.0, 304.0, 688.0, spd, 2.1, 0.56, 0.88))
+		obs.append(_spike(length - 440.0, TOP, 6, false, 34.0, 44.0))
+		obs.append(_spike(length - 440.0, BOT, 6, true, 34.0, 44.0))
+		coins.append_array(_coin_arc(length - 640.0, length - 180.0, MID, MID, 9, 90.0))
 	else:
-		coins.append_array(_coin_arc(run_x - 140.0, length - 180.0, portal_y, portal_y, 4, 48.0))
+		coins.append_array(_coin_arc(maxf(x, length - 520.0), length - 180.0, portal_y, portal_y, 5, 48.0))
 
-	# Choose 3 well-spaced reachable Stars across the entire level
 	if star_candidates.size() >= 3:
-		var idx0 := 0
-		var idx1 := int(star_candidates.size() * 0.5)
-		var idx2 := star_candidates.size() - 1
-		stars.append({"idx": 0, "x": star_candidates[idx0].x, "y": star_candidates[idx0].y})
-		stars.append({"idx": 1, "x": star_candidates[idx1].x, "y": star_candidates[idx1].y})
-		stars.append({"idx": 2, "x": star_candidates[idx2].x, "y": star_candidates[idx2].y})
+		stars.append({"idx": 0, "x": star_candidates[0].x, "y": star_candidates[0].y})
+		var mid_i := int(star_candidates.size() * 0.5)
+		stars.append({"idx": 1, "x": star_candidates[mid_i].x, "y": star_candidates[mid_i].y})
+		stars.append({"idx": 2, "x": star_candidates[star_candidates.size() - 1].x, "y": star_candidates[star_candidates.size() - 1].y})
 	else:
 		stars.append({"idx": 0, "x": length * 0.28, "y": MID})
 		stars.append({"idx": 1, "x": length * 0.56, "y": MID})
 		stars.append({"idx": 2, "x": length * 0.80, "y": MID})
 
-	# Place 2–3 balanced optional power-ups safely outside blocks/spikes
-	var wanted_pu := 3 if (n % 5 == 0 or n == 50) else 2
-	var step_pu := maxf(1.0, float(pu_candidates.size()) / float(wanted_pu))
+	var wanted_pu := 3 if (n % 5 == 0 or n == 200) else 2
 	for p_i in range(mini(wanted_pu, pu_candidates.size())):
-		var cand: Dictionary = pu_candidates[mini(int(float(p_i) * step_pu), pu_candidates.size() - 1)]
-		powerups.append(cand)
+		var idx_p := mini(int(float(p_i) * float(pu_candidates.size()) / float(wanted_pu)), pu_candidates.size() - 1)
+		powerups.append(pu_candidates[idx_p])
 	if powerups.is_empty():
-		powerups.append({"x": 620.0, "y": MID, "kind": pu_cycle[pu_offset]})
+		powerups.append({"x": 620.0, "y": MID, "kind": pu_cycle[pu_off]})
 
 	return {
 		"length": length,
 		"portal_y": portal_y,
-		"is_finale": (n == 50),
+		"is_finale": (n % 10 == 0),
 		"obstacles": obs,
 		"stars": stars,
 		"coins": coins,
 		"powerups": powerups,
 		"signs": [],
 	}
-
-static func _pick_module(world_id: int, sub: int, sec_idx: int, rng: RandomNumberGenerator) -> String:
-	var pool: Array[String]
-	match world_id:
-		2: # COSMIC FRONTIER: asteroids, moving gates, timed plasma barriers
-			if sub < 3:
-				pool = ["wide_gate_up", "asteroid_rot", "split_island", "laser_high", "wide_gate_low"]
-			elif sub < 7:
-				pool = ["asteroid_rot", "laser_high", "laser_low", "mwall_single", "split_island", "twin_rot"]
-			else:
-				pool = ["twin_rot", "laser_mid_pair", "mwall_twin", "asteroid_rot", "stepped_wave", "laser_high"]
-		3: # AQUA DIMENSION: pressure tunnels, moving barriers, coral rotators, currents
-			if sub < 3:
-				pool = ["aqua_tunnel", "wide_gate_low", "asteroid_rot", "mwall_single", "spike_channel"]
-			elif sub < 7:
-				pool = ["aqua_tunnel", "mwall_twin", "laser_low", "asteroid_rot", "split_island", "stepped_wave"]
-			else:
-				pool = ["aqua_tunnel", "twin_rot", "laser_mid_pair", "mwall_twin", "spike_channel", "stepped_wave"]
-		4: # INFERNO ZONE: lava barriers, fire gates, furnace rotators, heat channels
-			if sub < 3:
-				pool = ["spike_channel", "laser_high", "mwall_single", "split_island", "asteroid_rot"]
-			elif sub < 7:
-				pool = ["laser_low", "mwall_twin", "twin_rot", "spike_channel", "stepped_wave", "laser_mid_pair"]
-			else:
-				pool = ["mwall_twin", "twin_rot", "laser_mid_pair", "spike_channel", "aqua_tunnel", "laser_high"]
-		_: # FINAL DIMENSION: multi-part gates, glitch barriers, sequential lasers, singularity
-			if sub < 4:
-				pool = ["stepped_wave", "laser_mid_pair", "mwall_twin", "twin_rot", "aqua_tunnel"]
-			else:
-				pool = ["twin_rot", "laser_mid_pair", "mwall_twin", "stepped_wave", "spike_channel", "laser_high", "laser_low", "split_island"]
-	var idx := (sec_idx + rng.randi_range(0, pool.size() - 1)) % pool.size()
-	return pool[idx]
 
 static func _block(x: float, y_top: float, w: float, y_bottom: float, col: Color) -> Dictionary:
 	var h := y_bottom - y_top

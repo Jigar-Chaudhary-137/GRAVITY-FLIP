@@ -98,14 +98,14 @@ func _rebuild() -> void:
 	var playtime_str := "%dm %02ds" % [mins, secs]
 
 	var cards := [
-		{"label": "LEVELS CLEARED", "value": "%d / 50" % SaveManager.get_completed_level_count(), "col": UITheme.CYAN},
-		{"label": "TOTAL STARS", "value": "%d / 150" % SaveManager.get_total_stars(), "col": UITheme.GOLD_BRIGHT},
+		{"label": "WORLDS CLEARED", "value": "%d / 20" % SaveManager.get_completed_world_count(), "col": UITheme.CYAN},
+		{"label": "LEVELS CLEARED", "value": "%d / 200" % SaveManager.get_completed_level_count(), "col": UITheme.SUCCESS},
+		{"label": "TOTAL STARS", "value": "%d / 600" % SaveManager.get_total_stars(), "col": UITheme.GOLD_BRIGHT},
+		{"label": "SKINS OWNED", "value": "%d / 50" % SaveManager.get_owned_skin_count(), "col": Color("#ff5ec4")},
 		{"label": "COINS COLLECTED", "value": str(int(st.get("total_coins_collected", 0))), "col": UITheme.GOLD_BRIGHT},
-		{"label": "BEST RUNS WON", "value": str(int(st.get("total_completed_runs", 0))), "col": UITheme.SUCCESS},
 		{"label": "TOTAL PLAYTIME", "value": playtime_str, "col": UITheme.CYAN_SOFT},
-		{"label": "CRASHES", "value": str(int(st.get("total_deaths", 0))), "col": UITheme.MAGENTA},
-		{"label": "POWER-UPS USED", "value": str(SaveManager.get_total_powerups_used()), "col": Color("#c084fc")},
-		{"label": "DAILIES DONE", "value": str(int(st.get("daily_completed", 0))), "col": UITheme.SUCCESS},
+		{"label": "ATTEMPTS / CRASHES", "value": "%d / %d" % [int(st.get("total_attempts", 0)), int(st.get("total_deaths", 0))], "col": UITheme.MAGENTA},
+		{"label": "DAILIES / POWER-UPS", "value": "%d / %d" % [int(st.get("daily_completed", 0)), SaveManager.get_total_powerups_used()], "col": Color("#c084fc")},
 	]
 
 	for info in cards:

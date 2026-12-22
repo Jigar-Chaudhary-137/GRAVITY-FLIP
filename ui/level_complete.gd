@@ -202,14 +202,16 @@ func show_results(
 	if cs is StyleBoxFlat:
 		(cs as StyleBoxFlat).border_color = Color(p_col.r, p_col.g, p_col.b, 0.72)
 	var par := float(level_info["par_time"])
-	if num == 50:
-		_title_lbl.text = "ALL 50 CONQUERED!"
-	elif num in [10, 20, 30, 40]:
+	if num == 200:
+		_title_lbl.text = "ALL 200 CONQUERED!"
+		_sub_lbl.text = "20/20 WORLDS  •  %d/600 STARS  •  OMEGA CHAMPION" % SaveManager.get_total_stars()
+	elif num % 10 == 0:
 		_title_lbl.text = "WORLD %02d CLEARED!" % int(num / 10)
+		_sub_lbl.text = "LVL %03d  •  %s" % [num, str(level_info["name"])]
 	else:
 		_title_lbl.text = "LEVEL COMPLETE!"
+		_sub_lbl.text = "LVL %03d  •  %s" % [num, str(level_info["name"])]
 	_title_lbl.add_theme_color_override("font_color", p_col.lightened(0.2))
-	_sub_lbl.text = "LVL %02d  •  %s" % [num, str(level_info["name"])]
 	var collected := maxi(0, total_coins_earned - bonus_coins)
 	_coins_lbl.text = "+%d (+%d)" % [collected, bonus_coins] if bonus_coins > 0 else "+%d" % total_coins_earned
 	_time_lbl.text = ("%.1fs  NEW!" % completion_time) if is_new_best else ("%.1fs" % completion_time)
