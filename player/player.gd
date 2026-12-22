@@ -103,6 +103,11 @@ func _setup_particles() -> void:
 	trail_particles.color = Color(_skin_accent.r, _skin_accent.g, _skin_accent.b, 0.78)
 	thrust_particles.color = Color(_skin_accent.r, _skin_accent.g, _skin_accent.b, 0.92)
 	death_particles.color = _skin_accent
+	var pd := str(SaveManager.data.get("particle_density", "high"))
+	var ratio := 0.35 if pd == "low" else (0.68 if pd == "medium" else 1.0)
+	trail_particles.amount = maxi(4, int(round(16.0 * ratio)))
+	thrust_particles.amount = maxi(4, int(round(18.0 * ratio)))
+	death_particles.amount = maxi(8, int(round(28.0 * maxf(0.45, ratio))))
 
 func apply_skin(skin_id: String) -> void:
 	var s := GameManager.get_skin_data(skin_id)
@@ -233,16 +238,17 @@ func _physics_process(delta: float) -> void:
 	if _trail != null:
 		_trail.add_point(global_position, delta)
 
-	# Smooth vertical acceleration (hold to rise / release to fall)
+	# Smooth vertical acceleration (hold to rise / release to fall) scaled by user control_sensitivity
+	var sens := clampf(float(SaveManager.data.get("control_sensitivity", 1.0)), 0.85, 1.20)
 	if _input_held:
-		var accel := upward_thrust_accel
+		var accel := upward_thrust_accel * sens
 		if velocity.y > 0.0:
 			accel *= turn_assist_multiplier # Crisp reversal when catching a fall
 		velocity.y -= accel * delta
 		_thrust_blend = move_toward(_thrust_blend, 1.0, delta * 10.0)
 		visual.set_state(RobotVisual.AnimState.THRUST)
 	else:
-		var accel := gravity_accel
+		var accel := gravity_accel * sens
 		if velocity.y < 0.0:
 			accel *= turn_assist_multiplier # Crisp arc release
 		velocity.y += accel * delta

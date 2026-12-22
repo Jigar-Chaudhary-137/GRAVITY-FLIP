@@ -1,38 +1,47 @@
 extends Node
 
-## Offline Achievement System for GRAVITY FLIP 3.0 (18 Badges across 20 Worlds / 200 Levels).
-## Persists unlock states locally, prevents duplicate rewards, grants special reward skins,
-## and triggers polished toast notifications.
+## Offline Achievement System for GRAVITY FLIP 4.0 (18 Badges in 6 Categories).
+## Persists unlock states & ISO unlock dates locally, prevents duplicate rewards,
+## awards coins + XP + special reward skins, and triggers toast notifications.
 
 signal achievement_unlocked(info: Dictionary)
 
+const CATEGORIES := ["ALL", "Progression", "Collection", "Survival", "Performance", "Exploration", "Special"]
+
 const DEFINITIONS := [
-	{"id": "first_flight", "title": "FIRST FLIGHT", "desc": "Complete Level 001", "target": 1, "reward": 25, "accent": Color("#00e5ff")},
-	{"id": "first_ten", "title": "FIRST 10 LEVELS", "desc": "Complete World 01 (10 levels)", "target": 10, "reward": 50, "accent": Color("#00ff88")},
-	{"id": "coin_collector", "title": "COIN COLLECTOR", "desc": "Collect 100 lifetime coins", "target": 100, "reward": 35, "accent": Color("#ffd166")},
-	{"id": "coin_master", "title": "COIN MASTER", "desc": "Collect 500 lifetime coins", "target": 500, "reward": 100, "accent": Color("#ff9f1c")},
-	{"id": "perfect_run", "title": "PERFECT RUN", "desc": "Earn 3 stars on any level", "target": 3, "reward": 40, "accent": Color("#ffe58a")},
-	{"id": "survivor", "title": "SURVIVOR", "desc": "Finish a level without dying", "target": 1, "reward": 35, "accent": Color("#2dd4bf")},
-	{"id": "power_player", "title": "POWER PLAYER", "desc": "Use all 3 power-up types", "target": 3, "reward": 40, "accent": Color("#f472b6")},
-	{"id": "speed_runner", "title": "SPEED RUNNER", "desc": "Beat any level's target time", "target": 1, "reward": 40, "accent": Color("#38bdf8")},
-	{"id": "halfway_hero", "title": "HALFWAY HERO", "desc": "Complete Level 025", "target": 1, "reward": 80, "accent": Color("#00f5d4")},
-	{"id": "grand_adventurer", "title": "GRAND ADVENTURER", "desc": "Complete Level 040", "target": 1, "reward": 120, "accent": Color("#ff7b00")},
-	{"id": "centurion", "title": "100 LEVELS CLEARED", "desc": "Complete 100 levels (+NEON-LEGEND skin)", "target": 100, "reward": 200, "reward_skin": "neon_legend", "accent": Color("#00ff88")},
-	{"id": "titan_150", "title": "150 LEVELS CLEARED", "desc": "Complete 150 levels", "target": 150, "reward": 250, "accent": Color("#a855f7")},
-	{"id": "world_explorer", "title": "WORLD EXPLORER", "desc": "Unlock all 20 worlds (+STELLAR-X skin)", "target": 20, "reward": 200, "reward_skin": "stellar_x", "accent": Color("#c084fc")},
-	{"id": "twenty_world_master", "title": "20 WORLDS MASTER", "desc": "Earn 1+ star in all 20 worlds", "target": 20, "reward": 250, "accent": Color("#fbbf24")},
-	{"id": "star_collector_600", "title": "600-STAR COLLECTOR", "desc": "Collect all 600 Energy Stars", "target": 600, "reward": 500, "accent": Color("#fde047")},
-	{"id": "skin_collector_50", "title": "50-SKIN COLLECTOR", "desc": "Own all 50 robot skins", "target": 50, "reward": 500, "accent": Color("#f472b6")},
-	{"id": "ultimate_pilot", "title": "ULTIMATE PILOT", "desc": "Complete all 200 levels", "target": 200, "reward": 400, "accent": Color("#fff3c4")},
-	{"id": "omega_champion", "title": "OMEGA CHAMPION", "desc": "Conquer Level 200 (+OMEGA-CORE skin)", "target": 1, "reward": 500, "reward_skin": "omega_core", "accent": Color("#ff2bd6")},
+	{"id": "first_flight", "category": "Progression", "title": "FIRST FLIGHT", "desc": "Complete Level 001", "target": 1, "reward": 25, "xp": 60, "accent": Color("#00BCEB")},
+	{"id": "first_ten", "category": "Progression", "title": "FIRST 10 LEVELS", "desc": "Complete World 01 (10 levels)", "target": 10, "reward": 50, "xp": 120, "accent": Color("#22C55E")},
+	{"id": "coin_collector", "category": "Collection", "title": "COIN COLLECTOR", "desc": "Collect 100 lifetime coins", "target": 100, "reward": 35, "xp": 80, "accent": Color("#E5B84B")},
+	{"id": "coin_master", "category": "Collection", "title": "COIN MASTER", "desc": "Collect 500 lifetime coins", "target": 500, "reward": 100, "xp": 160, "accent": Color("#E5B84B")},
+	{"id": "perfect_run", "category": "Performance", "title": "PERFECT RUN", "desc": "Earn 3 stars on any level", "target": 3, "reward": 40, "xp": 90, "accent": Color("#E5B84B")},
+	{"id": "survivor", "category": "Survival", "title": "SURVIVOR", "desc": "Finish a level without dying", "target": 1, "reward": 35, "xp": 80, "accent": Color("#22C55E")},
+	{"id": "power_player", "category": "Survival", "title": "POWER PLAYER", "desc": "Use all 3 power-up types", "target": 3, "reward": 40, "xp": 90, "accent": Color("#00BCEB")},
+	{"id": "speed_runner", "category": "Performance", "title": "SPEED RUNNER", "desc": "Beat any level's target time", "target": 1, "reward": 40, "xp": 90, "accent": Color("#38BDF8")},
+	{"id": "halfway_hero", "category": "Progression", "title": "HALFWAY HERO", "desc": "Complete Level 025", "target": 1, "reward": 80, "xp": 150, "accent": Color("#00BCEB")},
+	{"id": "grand_adventurer", "category": "Progression", "title": "GRAND ADVENTURER", "desc": "Complete Level 040", "target": 1, "reward": 120, "xp": 200, "accent": Color("#F59E0B")},
+	{"id": "centurion", "category": "Special", "title": "100 LEVELS CLEARED", "desc": "Complete 100 levels (+NEON-LEGEND)", "target": 100, "reward": 200, "xp": 320, "reward_skin": "neon_legend", "accent": Color("#22C55E")},
+	{"id": "titan_150", "category": "Progression", "title": "150 LEVELS CLEARED", "desc": "Complete 150 levels", "target": 150, "reward": 250, "xp": 380, "accent": Color("#A855F7")},
+	{"id": "world_explorer", "category": "Exploration", "title": "WORLD EXPLORER", "desc": "Unlock all 20 worlds (+STELLAR-X)", "target": 20, "reward": 200, "xp": 350, "reward_skin": "stellar_x", "accent": Color("#C084FC")},
+	{"id": "twenty_world_master", "category": "Exploration", "title": "20 WORLDS MASTER", "desc": "Earn 1+ star in all 20 worlds", "target": 20, "reward": 250, "xp": 400, "accent": Color("#E5B84B")},
+	{"id": "star_collector_600", "category": "Collection", "title": "600-STAR COLLECTOR", "desc": "Collect all 600 Energy Stars", "target": 600, "reward": 500, "xp": 600, "accent": Color("#E5B84B")},
+	{"id": "skin_collector_50", "category": "Collection", "title": "50-SKIN COLLECTOR", "desc": "Own all 50 robot skins", "target": 50, "reward": 500, "xp": 600, "accent": Color("#C084FC")},
+	{"id": "ultimate_pilot", "category": "Special", "title": "ULTIMATE PILOT", "desc": "Complete all 200 levels", "target": 200, "reward": 400, "xp": 500, "accent": Color("#E5B84B")},
+	{"id": "omega_champion", "category": "Special", "title": "OMEGA CHAMPION", "desc": "Conquer Level 200 (+OMEGA-CORE)", "target": 1, "reward": 500, "xp": 750, "reward_skin": "omega_core", "accent": Color("#E5B84B")},
 ]
 
 func get_all_definitions() -> Array:
 	return DEFINITIONS
 
+func get_categories() -> Array:
+	return CATEGORIES
+
 func is_unlocked(ach_id: String) -> bool:
 	var ach: Dictionary = SaveManager.data.get("achievements", {})
 	return bool(ach.get(ach_id, false))
+
+func get_unlock_date(ach_id: String) -> String:
+	var ad: Dictionary = SaveManager.data.get("achievement_dates", {})
+	return str(ad.get(ach_id, ""))
 
 func get_unlocked_count() -> int:
 	var c := 0
@@ -102,15 +111,21 @@ func unlock(ach_id: String, show_popup: bool = true) -> bool:
 		return false
 	if not SaveManager.data.has("achievements") or typeof(SaveManager.data["achievements"]) != TYPE_DICTIONARY:
 		SaveManager.data["achievements"] = {}
+	if not SaveManager.data.has("achievement_dates") or typeof(SaveManager.data["achievement_dates"]) != TYPE_DICTIONARY:
+		SaveManager.data["achievement_dates"] = {}
+	var dt := Time.get_date_dict_from_system()
 	SaveManager.data["achievements"][ach_id] = true
+	SaveManager.data["achievement_dates"][ach_id] = "%04d-%02d-%02d" % [int(dt["year"]), int(dt["month"]), int(dt["day"])]
 	var reward := int(info["reward"])
+	var xp := int(info.get("xp", 50))
 	if info.has("reward_skin"):
 		SaveManager.grant_reward_skin(str(info["reward_skin"]))
 	SaveManager.add_coins(reward, false)
+	SaveManager.add_xp(xp, false)
 	AudioManager.play_sfx("achievement", 0.0, 0.78)
 	achievement_unlocked.emit(info)
 	if show_popup and GameManager.has_method("show_toast"):
-		GameManager.show_toast("ACHIEVEMENT: %s" % str(info["title"]), "+%d coins" % reward, info["accent"])
+		GameManager.show_toast("ACHIEVEMENT: %s" % str(info["title"]), "+%d coins  •  +%d XP" % [reward, xp], info["accent"])
 	return true
 
 func evaluate_all(show_popup: bool = true) -> Array[String]:

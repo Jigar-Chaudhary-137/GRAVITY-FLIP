@@ -1,28 +1,34 @@
 extends Control
 
-## 20-World, 200-Level Paginated Selector for GRAVITY FLIP 3.0 (Next BuildX).
-## Two crisp modes:
-##   1) WORLDS OVERVIEW: 4 large rich world cards per page (5 pages = 20 worlds)
-##   2) WORLD LEVELS: 10 clean level cards inside the chosen world (2x5 grid)
+## GRAVITY FLIP 4.0 — Professional World & Level Selection (Android Portrait Responsive).
+## Unified with the dark-navy / cyan Dashboard design system while honoring each of the
+## 20 worlds' unique accent identities, difficulties, completion percentages, and rewards.
 
 enum ViewMode { WORLDS, LEVELS }
 
 var _mode: ViewMode = ViewMode.WORLDS
-var _page: int = 0 # 0..4 (4 worlds per page)
+var _page: int = 0
 var _selected_world: int = 1
-var _bg: NeonBackground
-var _star_summary: Label
-var _header_lbl: Label
+var _safe_margin: MarginContainer
 var _back_btn: Button
+var _header_lbl: Label
+var _star_summary: Label
+var _worlds_scroll: ScrollContainer
+var _worlds_list: VBoxContainer
 var _page_bar: HBoxContainer
-var _page_lbl: Label
 var _prev_page_btn: Button
 var _next_page_btn: Button
-var _worlds_grid: GridContainer
-var _levels_header: PanelContainer
-var _levels_header_style: StyleBoxFlat
-var _levels_title_lbl: Label
-var _levels_meta_lbl: Label
+var _page_lbl: Label
+var _levels_view: VBoxContainer
+var _overview_card: PanelContainer
+var _overview_style: StyleBoxFlat
+var _ov_world_tag: Label
+var _ov_title: Label
+var _ov_desc: Label
+var _ov_diff: Label
+var _ov_stats: Label
+var _ov_reward: Label
+var _ov_bar_fill: ColorRect
 var _levels_grid: GridContainer
 
 func _ready() -> void:
@@ -31,81 +37,86 @@ func _ready() -> void:
 	_page = int((_selected_world - 1) / 4)
 	_build_ui()
 	_refresh()
+	get_viewport().size_changed.connect(_apply_safe_margins)
 
 func _build_ui() -> void:
-	_bg = NeonBackground.new()
-	_bg.auto_scroll_speed = 24.0
-	add_child(_bg)
+	var bg := ColorRect.new()
+	bg.color = UITheme.DASH_BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
 
-	var tint := ColorRect.new()
-	tint.color = Color(0.025, 0.04, 0.12, 0.54)
-	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(tint)
+	var grid_bg := _SubtleGrid.new()
+	grid_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grid_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(grid_bg)
 
-	var safe_y := UITheme.get_safe_top_offset() * 0.5
+	_safe_margin = MarginContainer.new()
+	_safe_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_safe_margin)
+	_apply_safe_margins()
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	_safe_margin.add_child(root)
+
+	# Top Bar
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	root.add_child(top)
+
 	_back_btn = Button.new()
 	_back_btn.text = "<"
-	_back_btn.position = Vector2(20, 20 + safe_y)
-	_back_btn.size = Vector2(46, 46)
-	_back_btn.add_theme_font_size_override("font_size", 22)
-	UITheme.apply_icon_button(_back_btn, UITheme.CYAN)
+	_back_btn.custom_minimum_size = Vector2(46, 46)
+	_back_btn.add_theme_font_size_override("font_size", 20)
+	UITheme.style_dash_button(_back_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 12, UITheme.DASH_TEXT)
 	_back_btn.pressed.connect(_on_back_pressed)
-	add_child(_back_btn)
+	top.add_child(_back_btn)
 
 	_header_lbl = Label.new()
 	_header_lbl.text = "WORLD SELECT"
-	_header_lbl.position = Vector2(0, 22 + safe_y)
-	_header_lbl.size = Vector2(540, 42)
+	_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_header_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_header_lbl.add_theme_font_size_override("font_size", 22)
-	_header_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
-	add_child(_header_lbl)
+	_header_lbl.add_theme_font_size_override("font_size", 20 + UITheme.get_ui_scale_delta())
+	_header_lbl.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+	top.add_child(_header_lbl)
 
 	var sp := PanelContainer.new()
-	sp.position = Vector2(398, 24 + safe_y)
-	sp.size = Vector2(122, 38)
-	var sps := UITheme.make_panel_style(Color(0.05, 0.08, 0.22, 0.90), Color(1.0, 0.84, 0.30, 0.52), 19, 2, 0.2)
-	sps.content_margin_left = 10
-	sps.content_margin_right = 12
-	sps.content_margin_top = 4
-	sps.content_margin_bottom = 4
-	sp.add_theme_stylebox_override("panel", sps)
-	add_child(sp)
+	sp.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_CARD, Color(0.90, 0.72, 0.29, 0.45), 14, 1, 10, 6))
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(sp)
 	var srow := HBoxContainer.new()
-	srow.alignment = BoxContainer.ALIGNMENT_CENTER
 	srow.add_theme_constant_override("separation", 5)
 	sp.add_child(srow)
-	var sicon := StarIcon.new()
-	sicon.custom_minimum_size = Vector2(18, 18)
-	sicon.filled = true
-	srow.add_child(sicon)
+	var si := StarIcon.new()
+	si.custom_minimum_size = Vector2(18, 18)
+	si.filled = true
+	srow.add_child(si)
 	_star_summary = Label.new()
 	_star_summary.text = "%d/600" % SaveManager.get_total_stars()
-	_star_summary.add_theme_font_size_override("font_size", 14)
-	_star_summary.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
+	_star_summary.add_theme_font_size_override("font_size", 13)
+	_star_summary.add_theme_color_override("font_color", UITheme.DASH_GOLD)
 	srow.add_child(_star_summary)
 
 	# --- WORLDS OVERVIEW MODE ---
-	_worlds_grid = GridContainer.new()
-	_worlds_grid.columns = 1
-	_worlds_grid.position = Vector2(22, 86 + safe_y)
-	_worlds_grid.size = Vector2(496, 740)
-	_worlds_grid.add_theme_constant_override("v_separation", 14)
-	add_child(_worlds_grid)
+	_worlds_scroll = ScrollContainer.new()
+	_worlds_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_worlds_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(_worlds_scroll)
+
+	_worlds_list = VBoxContainer.new()
+	_worlds_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_worlds_list.add_theme_constant_override("separation", 12)
+	_worlds_scroll.add_child(_worlds_list)
 
 	_page_bar = HBoxContainer.new()
-	_page_bar.position = Vector2(48, 846 + safe_y)
-	_page_bar.size = Vector2(444, 52)
-	_page_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_page_bar.add_theme_constant_override("separation", 16)
-	add_child(_page_bar)
+	_page_bar.add_theme_constant_override("separation", 10)
+	root.add_child(_page_bar)
 
 	_prev_page_btn = Button.new()
 	_prev_page_btn.text = "< PREV"
-	_prev_page_btn.custom_minimum_size = Vector2(118, 46)
-	_prev_page_btn.add_theme_font_size_override("font_size", 14)
-	UITheme.apply_secondary_button(_prev_page_btn, UITheme.CYAN)
+	_prev_page_btn.custom_minimum_size = Vector2(104, 44)
+	_prev_page_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_dash_button(_prev_page_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 12, UITheme.DASH_CYAN)
 	_prev_page_btn.pressed.connect(func():
 		if _page > 0:
 			_page -= 1
@@ -116,15 +127,15 @@ func _build_ui() -> void:
 	_page_lbl = Label.new()
 	_page_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_page_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_page_lbl.add_theme_font_size_override("font_size", 15)
-	_page_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
+	_page_lbl.add_theme_font_size_override("font_size", 12)
+	_page_lbl.add_theme_color_override("font_color", UITheme.DASH_MUTED)
 	_page_bar.add_child(_page_lbl)
 
 	_next_page_btn = Button.new()
 	_next_page_btn.text = "NEXT >"
-	_next_page_btn.custom_minimum_size = Vector2(118, 46)
-	_next_page_btn.add_theme_font_size_override("font_size", 14)
-	UITheme.apply_secondary_button(_next_page_btn, UITheme.CYAN)
+	_next_page_btn.custom_minimum_size = Vector2(104, 44)
+	_next_page_btn.add_theme_font_size_override("font_size", 13)
+	UITheme.style_dash_button(_next_page_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 12, UITheme.DASH_CYAN)
 	_next_page_btn.pressed.connect(func():
 		if _page < 4:
 			_page += 1
@@ -132,38 +143,96 @@ func _build_ui() -> void:
 	)
 	_page_bar.add_child(_next_page_btn)
 
-	# --- SINGLE WORLD LEVELS MODE ---
-	_levels_header = PanelContainer.new()
-	_levels_header.position = Vector2(22, 84 + safe_y)
-	_levels_header.size = Vector2(496, 66)
-	_levels_header_style = UITheme.make_panel_style(Color(0.06, 0.095, 0.26, 0.94), UITheme.CYAN, 18, 2, 0.35)
-	_levels_header_style.content_margin_left = 18
-	_levels_header_style.content_margin_right = 18
-	_levels_header_style.content_margin_top = 8
-	_levels_header_style.content_margin_bottom = 8
-	_levels_header.add_theme_stylebox_override("panel", _levels_header_style)
-	add_child(_levels_header)
+	# --- DEDICATED WORLD OVERVIEW + 10-LEVEL GRID MODE ---
+	_levels_view = VBoxContainer.new()
+	_levels_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_levels_view.add_theme_constant_override("separation", 12)
+	root.add_child(_levels_view)
 
-	var lv_info := VBoxContainer.new()
-	lv_info.alignment = BoxContainer.ALIGNMENT_CENTER
-	_levels_header.add_child(lv_info)
-	_levels_title_lbl = Label.new()
-	_levels_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_levels_title_lbl.add_theme_font_size_override("font_size", 18)
-	lv_info.add_child(_levels_title_lbl)
-	_levels_meta_lbl = Label.new()
-	_levels_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_levels_meta_lbl.add_theme_font_size_override("font_size", 11)
-	_levels_meta_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
-	lv_info.add_child(_levels_meta_lbl)
+	_overview_card = PanelContainer.new()
+	_overview_style = UITheme.make_dash_card(UITheme.DASH_SEC, UITheme.DASH_CYAN, 18, 1, 16, 14)
+	_overview_card.add_theme_stylebox_override("panel", _overview_style)
+	_levels_view.add_child(_overview_card)
+
+	var ov_vb := VBoxContainer.new()
+	ov_vb.add_theme_constant_override("separation", 5)
+	_overview_card.add_child(ov_vb)
+
+	var ov_top := HBoxContainer.new()
+	ov_vb.add_child(ov_top)
+	_ov_world_tag = Label.new()
+	_ov_world_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ov_world_tag.add_theme_font_size_override("font_size", 11)
+	ov_top.add_child(_ov_world_tag)
+	_ov_diff = Label.new()
+	_ov_diff.add_theme_font_size_override("font_size", 11)
+	ov_top.add_child(_ov_diff)
+
+	_ov_title = Label.new()
+	_ov_title.add_theme_font_size_override("font_size", 22 + UITheme.get_ui_scale_delta())
+	_ov_title.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+	ov_vb.add_child(_ov_title)
+
+	_ov_desc = Label.new()
+	_ov_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ov_desc.add_theme_font_size_override("font_size", 12)
+	_ov_desc.add_theme_color_override("font_color", UITheme.DASH_MUTED)
+	ov_vb.add_child(_ov_desc)
+
+	var ov_track := ColorRect.new()
+	ov_track.custom_minimum_size = Vector2(0, 6)
+	ov_track.color = Color("#1B2A48")
+	ov_vb.add_child(ov_track)
+	_ov_bar_fill = ColorRect.new()
+	_ov_bar_fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_ov_bar_fill.anchor_right = 0.0
+	ov_track.add_child(_ov_bar_fill)
+
+	var ov_bot := HBoxContainer.new()
+	ov_vb.add_child(ov_bot)
+	_ov_stats = Label.new()
+	_ov_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ov_stats.add_theme_font_size_override("font_size", 11)
+	_ov_stats.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+	ov_bot.add_child(_ov_stats)
+	_ov_reward = Label.new()
+	_ov_reward.add_theme_font_size_override("font_size", 11)
+	_ov_reward.add_theme_color_override("font_color", UITheme.DASH_GOLD)
+	ov_bot.add_child(_ov_reward)
+
+	var lv_scroll := ScrollContainer.new()
+	lv_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_levels_view.add_child(lv_scroll)
 
 	_levels_grid = GridContainer.new()
 	_levels_grid.columns = 2
-	_levels_grid.position = Vector2(22, 168 + safe_y)
-	_levels_grid.size = Vector2(496, 742)
-	_levels_grid.add_theme_constant_override("h_separation", 12)
-	_levels_grid.add_theme_constant_override("v_separation", 12)
-	add_child(_levels_grid)
+	_levels_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_levels_grid.add_theme_constant_override("h_separation", 10)
+	_levels_grid.add_theme_constant_override("v_separation", 10)
+	lv_scroll.add_child(_levels_grid)
+
+func _apply_safe_margins() -> void:
+	if _safe_margin == null:
+		return
+	_safe_margin.add_theme_constant_override("margin_left", 16)
+	_safe_margin.add_theme_constant_override("margin_right", 16)
+	_safe_margin.add_theme_constant_override("margin_top", int(maxf(14.0, UITheme.get_safe_top_offset() * 0.6)))
+	_safe_margin.add_theme_constant_override("margin_bottom", int(maxf(14.0, UITheme.get_safe_bottom_offset() * 0.6)))
+
+func _world_difficulty_label(world_id: int) -> String:
+	if world_id <= 2: return "BEGINNER"
+	if world_id <= 5: return "EASY"
+	if world_id <= 9: return "MEDIUM"
+	if world_id <= 13: return "HARD"
+	if world_id <= 16: return "EXPERT"
+	if world_id <= 19: return "MASTER"
+	return "ULTIMATE"
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		_on_back_pressed()
+		get_viewport().set_input_as_handled()
 
 func _on_back_pressed() -> void:
 	if _mode == ViewMode.LEVELS:
@@ -177,41 +246,46 @@ func open_world_levels(world_id: int) -> void:
 	_page = int((_selected_world - 1) / 4)
 	_mode = ViewMode.LEVELS
 	_refresh()
+	if not bool(SaveManager.data.get("reduced_motion", false)):
+		_levels_view.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_levels_view, "modulate:a", 1.0, 0.18)
 
 func _refresh() -> void:
 	_star_summary.text = "%d/600" % SaveManager.get_total_stars()
 	var showing_worlds := (_mode == ViewMode.WORLDS)
-	_worlds_grid.visible = showing_worlds
+	_worlds_scroll.visible = showing_worlds
 	_page_bar.visible = showing_worlds
-	_levels_header.visible = not showing_worlds
-	_levels_grid.visible = not showing_worlds
+	_levels_view.visible = not showing_worlds
 
 	if showing_worlds:
-		_header_lbl.text = "WORLD SELECT (20)"
+		_header_lbl.text = "WORLD SELECT"
 		var first_w := _page * 4 + 1
-		_bg.set_theme_id(int(WorldThemes.get_world_meta(first_w)["bg_style"]))
-		_page_lbl.text = "PAGE %d / 5  (W%02d–W%02d)" % [_page + 1, first_w, first_w + 3]
+		_page_lbl.text = "PAGE %d / 5  •  W%02d–W%02d" % [_page + 1, first_w, first_w + 3]
 		_prev_page_btn.disabled = (_page <= 0)
 		_next_page_btn.disabled = (_page >= 4)
-
-		for c in _worlds_grid.get_children():
+		for c in _worlds_list.get_children():
 			c.queue_free()
 		for w in range(first_w, first_w + 4):
-			_worlds_grid.add_child(_build_world_card(w))
+			_worlds_list.add_child(_build_world_card(w))
 	else:
 		var wm := WorldThemes.get_world_meta(_selected_world)
-		var w_col: Color = wm["primary"]
+		var p_col: Color = wm["primary"]
+		var cleared := SaveManager.get_world_completed_count(_selected_world)
+		var stars := SaveManager.get_world_stars(_selected_world)
 		_header_lbl.text = "WORLD %02d" % _selected_world
-		_bg.set_theme_id(int(wm["bg_style"]))
-		_levels_header_style.border_color = w_col
-		_levels_header_style.bg_color = Color(wm["bg"], 0.94)
-		_levels_title_lbl.text = str(wm["name"])
-		_levels_title_lbl.add_theme_color_override("font_color", w_col.lightened(0.22))
-		_levels_meta_lbl.text = "LEVELS %s  •  %d/10 CLEARED  •  %d/30 STARS" % [
-			str(wm["range"]),
-			SaveManager.get_world_completed_count(_selected_world),
-			SaveManager.get_world_stars(_selected_world),
-		]
+		_overview_style.border_color = Color(p_col.r, p_col.g, p_col.b, 0.65)
+		_ov_world_tag.text = "WORLD %02d  •  LEVELS %s" % [_selected_world, str(wm["range"])]
+		_ov_world_tag.add_theme_color_override("font_color", p_col.lightened(0.2))
+		_ov_diff.text = _world_difficulty_label(_selected_world)
+		_ov_diff.add_theme_color_override("font_color", UITheme.DASH_GOLD)
+		_ov_title.text = str(wm["name"])
+		_ov_desc.text = str(wm["tagline"])
+		_ov_stats.text = "%d/10 Cleared  •  %d/30 Stars  •  %d%%" % [cleared, stars, cleared * 10]
+		_ov_reward.text = "Reward: +250 XP" if _selected_world < 20 else "Final: OMEGA-CORE"
+		_ov_bar_fill.color = p_col
+		_ov_bar_fill.anchor_right = clampf(float(cleared) / 10.0, 0.02 if cleared > 0 else 0.0, 1.0)
+
 		for c in _levels_grid.get_children():
 			c.queue_free()
 		var unlocked_top := int(SaveManager.data["unlocked_level"])
@@ -221,155 +295,123 @@ func _refresh() -> void:
 			var is_u := SaveManager.is_level_unlocked(i)
 			var is_c := SaveManager.is_level_completed(i)
 			var is_cur := (i == unlocked_top and not is_c)
-			_levels_grid.add_child(_build_level_card(info, is_u, is_c, is_cur, SaveManager.get_level_stars(i)))
+			_levels_grid.add_child(_build_level_card(info, is_u, is_c, is_cur, SaveManager.get_level_stars(i), p_col))
 
 func _build_world_card(w_id: int) -> Button:
 	var wm := WorldThemes.get_world_meta(w_id)
 	var p_col: Color = wm["primary"]
-	var s_col: Color = wm["secondary"]
 	var unlocked := SaveManager.is_world_unlocked(w_id)
 	var cleared := SaveManager.get_world_completed_count(w_id)
 	var stars := SaveManager.get_world_stars(w_id)
-	var pct := int(round(float(cleared) * 10.0))
+	var pct := cleared * 10
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(496, 170)
+	btn.custom_minimum_size = Vector2(0, 152)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var border_col := Color(p_col.r, p_col.g, p_col.b, 0.55) if unlocked else UITheme.DASH_BORDER
+	var bg_col := UITheme.DASH_CARD if unlocked else Color("#0B1324")
+	UITheme.style_dash_button(btn, bg_col, UITheme.DASH_CARD_HOV, border_col, 16)
 
-	var bg_col: Color = wm["bg"] if unlocked else (wm["bg"] as Color).darkened(0.48)
-	var border_col := p_col if unlocked else Color(p_col.r * 0.4, p_col.g * 0.4, p_col.b * 0.4, 0.40)
-	var sb := UITheme.make_button_style(Color(bg_col, 0.95 if unlocked else 0.72), border_col, 20, 2, Color(p_col.r, p_col.g, p_col.b, 0.22 if unlocked else 0.05), 10)
-	var hb := sb.duplicate() as StyleBoxFlat
-	hb.bg_color = bg_col.lightened(0.10)
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", hb)
-	btn.add_theme_stylebox_override("pressed", sb)
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-
-	# Side neon artwork accent bar
 	var stripe := ColorRect.new()
-	stripe.color = Color(p_col.r, p_col.g, p_col.b, 0.9 if unlocked else 0.25)
-	stripe.position = Vector2(6, 18)
-	stripe.size = Vector2(7, 134)
+	stripe.color = Color(p_col.r, p_col.g, p_col.b, 0.90 if unlocked else 0.25)
+	stripe.position = Vector2(6, 16)
+	stripe.size = Vector2(5, 120)
 	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(stripe)
 
 	var pad := VBoxContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pad.offset_left = 26
-	pad.offset_right = -20
-	pad.offset_top = 16
-	pad.offset_bottom = -14
-	pad.add_theme_constant_override("separation", 6)
+	pad.offset_left = 22
+	pad.offset_right = -16
+	pad.offset_top = 14
+	pad.offset_bottom = -12
+	pad.add_theme_constant_override("separation", 5)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(pad)
 
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.add_child(top)
-	var wnum := Label.new()
-	wnum.text = "WORLD %02d  •  LVL %s" % [w_id, str(wm["range"])]
-	wnum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wnum.add_theme_font_size_override("font_size", 12)
-	wnum.add_theme_color_override("font_color", p_col.lightened(0.22) if unlocked else UITheme.TEXT_DIM)
-	top.add_child(wnum)
+	var wtag := Label.new()
+	wtag.text = "WORLD %02d  •  LVL %s  •  %s" % [w_id, str(wm["range"]), _world_difficulty_label(w_id)]
+	wtag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wtag.add_theme_font_size_override("font_size", 10)
+	wtag.add_theme_color_override("font_color", p_col.lightened(0.22) if unlocked else UITheme.DASH_MUTED)
+	top.add_child(wtag)
+
 	var st_lbl := Label.new()
 	st_lbl.text = "LOCKED" if not unlocked else ("%d%%" % pct)
-	st_lbl.add_theme_font_size_override("font_size", 13)
-	st_lbl.add_theme_color_override("font_color", UITheme.TEXT_DIM if not unlocked else (UITheme.SUCCESS if cleared >= 10 else UITheme.GOLD_BRIGHT))
+	st_lbl.add_theme_font_size_override("font_size", 12)
+	st_lbl.add_theme_color_override("font_color", Color("#64748B") if not unlocked else (UITheme.DASH_GREEN if cleared >= 10 else UITheme.DASH_CYAN))
 	top.add_child(st_lbl)
 
-	var name_lbl := Label.new()
-	name_lbl.text = str(wm["name"])
-	name_lbl.add_theme_font_size_override("font_size", 24)
-	name_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE if unlocked else Color(0.55, 0.62, 0.78, 0.72))
-	pad.add_child(name_lbl)
+	var title := Label.new()
+	title.text = str(wm["name"])
+	title.add_theme_font_size_override("font_size", 21 + UITheme.get_ui_scale_delta())
+	title.add_theme_color_override("font_color", UITheme.DASH_TEXT if unlocked else Color("#6B7C99"))
+	pad.add_child(title)
 
 	var tag := Label.new()
 	tag.text = str(wm["tagline"]) if unlocked else ("Clear Level %03d to unlock" % ((w_id - 1) * 10))
 	tag.add_theme_font_size_override("font_size", 12)
-	tag.add_theme_color_override("font_color", s_col.lightened(0.25) if unlocked else UITheme.TEXT_DIM)
+	tag.add_theme_color_override("font_color", UITheme.DASH_MUTED)
 	pad.add_child(tag)
 
-	var stats_row := HBoxContainer.new()
-	stats_row.add_theme_constant_override("separation", 18)
-	stats_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.add_child(stats_row)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 16)
+	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(srow)
+	var lc := Label.new()
+	lc.text = "%d / 10 Levels" % cleared
+	lc.add_theme_font_size_override("font_size", 11)
+	lc.add_theme_color_override("font_color", UITheme.DASH_TEXT if unlocked else Color("#64748B"))
+	srow.add_child(lc)
+	var sc := Label.new()
+	sc.text = "%d / 30 Stars" % stars
+	sc.add_theme_font_size_override("font_size", 11)
+	sc.add_theme_color_override("font_color", UITheme.DASH_GOLD if unlocked else Color("#64748B"))
+	srow.add_child(sc)
 
-	var prog := Label.new()
-	prog.text = "LEVELS: %d / 10" % cleared
-	prog.add_theme_font_size_override("font_size", 12)
-	prog.add_theme_color_override("font_color", UITheme.TEXT_WHITE if unlocked else UITheme.TEXT_DIM)
-	stats_row.add_child(prog)
-
-	var star_l := Label.new()
-	star_l.text = "STARS: %d / 30" % stars
-	star_l.add_theme_font_size_override("font_size", 12)
-	star_l.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT if unlocked else UITheme.TEXT_DIM)
-	stats_row.add_child(star_l)
-
-	# Progress bar
 	var track := ColorRect.new()
-	track.custom_minimum_size = Vector2(0, 7)
-	track.color = Color(0.10, 0.14, 0.28, 0.90)
+	track.custom_minimum_size = Vector2(0, 6)
+	track.color = Color("#1B2A48")
 	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.add_child(track)
 	var fill := ColorRect.new()
 	fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	fill.anchor_right = float(cleared) / 10.0
-	fill.color = p_col if unlocked else Color(0.3, 0.35, 0.45)
+	fill.color = p_col if unlocked else Color("#334155")
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track.add_child(fill)
 
 	if unlocked:
-		UITheme.attach_button_juice(btn)
 		btn.pressed.connect(func(tw: int = w_id): open_world_levels(tw))
 	else:
 		btn.pressed.connect(func():
 			AudioManager.play_sfx("locked", 0.0, 0.75)
-			var tw := btn.create_tween()
-			tw.tween_property(btn, "position:x", btn.position.x - 5.0, 0.04)
-			tw.tween_property(btn, "position:x", btn.position.x + 5.0, 0.06)
-			tw.tween_property(btn, "position:x", btn.position.x, 0.04)
+			if not bool(SaveManager.data.get("reduced_motion", false)):
+				var tw := btn.create_tween()
+				tw.tween_property(btn, "position:x", btn.position.x - 4.0, 0.04)
+				tw.tween_property(btn, "position:x", btn.position.x + 4.0, 0.05)
+				tw.tween_property(btn, "position:x", btn.position.x, 0.04)
 		)
 	return btn
 
-func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_current: bool, stars: int) -> Button:
+func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_current: bool, stars: int, w_col: Color) -> Button:
 	var num := int(info["num"])
-	var th := WorldThemes.get_theme(num)
-	var p_col: Color = th["primary"]
-	var s_col: Color = th["secondary"]
-	var base_bg: Color = th["card_bg"]
-
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(242, 136)
+	btn.custom_minimum_size = Vector2(0, 128)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var border_col := p_col if (unlocked and not completed) else (Color(p_col.r, p_col.g, p_col.b, 0.85) if completed else Color(p_col.r * 0.45, p_col.g * 0.45, p_col.b * 0.45, 0.40))
-	var bg_col := base_bg.lightened(0.12) if is_current else (base_bg if unlocked else base_bg.darkened(0.45))
-	bg_col.a = 0.96 if unlocked else 0.72
-	var normal := UITheme.make_button_style(bg_col, border_col, 17, 3 if is_current else 2, Color(p_col.r, p_col.g, p_col.b, 0.34 if is_current else (0.14 if unlocked else 0.05)), 12 if is_current else 5)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = bg_col.lightened(0.12)
-	hover.border_color = p_col.lightened(0.25)
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", normal)
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-
-	var ribbon := ColorRect.new()
-	ribbon.color = Color(p_col.r, p_col.g, p_col.b, 0.85 if unlocked else 0.25)
-	ribbon.position = Vector2(18, 3)
-	ribbon.size = Vector2(206, 4)
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(ribbon)
+	var border_col := UITheme.DASH_CYAN if is_current else (Color(w_col.r, w_col.g, w_col.b, 0.55) if completed else (UITheme.DASH_BORDER if unlocked else Color("#19263D")))
+	var bg_col := Color("#162847") if is_current else (UITheme.DASH_CARD if unlocked else Color("#0B1324"))
+	UITheme.style_dash_button(btn, bg_col, UITheme.DASH_CARD_HOV, border_col, 14)
 
 	var pad := VBoxContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pad.offset_left = 14
-	pad.offset_right = -14
-	pad.offset_top = 12
-	pad.offset_bottom = -9
+	pad.offset_left = 12
+	pad.offset_right = -12
+	pad.offset_top = 10
+	pad.offset_bottom = -8
 	pad.add_theme_constant_override("separation", 3)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(pad)
@@ -380,33 +422,33 @@ func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_cur
 	var num_lbl := Label.new()
 	num_lbl.text = "%03d" % num
 	num_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	num_lbl.add_theme_font_size_override("font_size", 24)
-	num_lbl.add_theme_color_override("font_color", p_col.lightened(0.2) if unlocked else UITheme.TEXT_DIM)
+	num_lbl.add_theme_font_size_override("font_size", 22)
+	num_lbl.add_theme_color_override("font_color", UITheme.DASH_CYAN if is_current else (UITheme.DASH_TEXT if unlocked else Color("#52637F")))
 	top.add_child(num_lbl)
 
 	var badge := Label.new()
-	badge.text = "LOCKED" if not unlocked else ("CLEARED" if completed else ("PLAY NEXT" if is_current else str(info["difficulty"])))
-	badge.add_theme_font_size_override("font_size", 10)
-	badge.add_theme_color_override("font_color", UITheme.TEXT_DIM if not unlocked else (UITheme.SUCCESS if completed else (p_col.lightened(0.2) if is_current else s_col)))
+	badge.text = "LOCKED" if not unlocked else ("DONE" if completed else ("NEXT" if is_current else str(info["difficulty"])))
+	badge.add_theme_font_size_override("font_size", 9)
+	badge.add_theme_color_override("font_color", Color("#52637F") if not unlocked else (UITheme.DASH_GREEN if completed else (UITheme.DASH_CYAN if is_current else UITheme.DASH_MUTED)))
 	top.add_child(badge)
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(info["name"])
 	name_lbl.clip_text = true
-	name_lbl.add_theme_font_size_override("font_size", 12)
-	name_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE if unlocked else Color(0.55, 0.62, 0.78, 0.72))
+	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_color_override("font_color", UITheme.DASH_TEXT if unlocked else Color("#64748B"))
 	pad.add_child(name_lbl)
 
 	var sub_lbl := Label.new()
 	var best_t := SaveManager.get_level_best_time(num)
 	if not unlocked:
-		sub_lbl.text = "Clear Level %03d to unlock" % (num - 1)
+		sub_lbl.text = "Clear L%03d" % (num - 1)
 	elif best_t > 0.0:
-		sub_lbl.text = "Best %.1fs  •  Target %.1fs" % [best_t, float(info["par_time"])]
+		sub_lbl.text = "Best %.1fs / %.1fs" % [best_t, float(info["par_time"])]
 	else:
-		sub_lbl.text = "Target %.1fs  •  +%d coins" % [float(info["par_time"]), int(info["bonus_coins"])]
+		sub_lbl.text = "Par %.1fs • +%dc" % [float(info["par_time"]), int(info["bonus_coins"])]
 	sub_lbl.add_theme_font_size_override("font_size", 10)
-	sub_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED if unlocked else UITheme.TEXT_DIM)
+	sub_lbl.add_theme_color_override("font_color", UITheme.DASH_MUTED if unlocked else Color("#475569"))
 	pad.add_child(sub_lbl)
 
 	var star_row := HBoxContainer.new()
@@ -415,19 +457,25 @@ func _build_level_card(info: Dictionary, unlocked: bool, completed: bool, is_cur
 	pad.add_child(star_row)
 	for s_i in range(3):
 		var si := StarIcon.new()
-		si.custom_minimum_size = Vector2(22, 22)
+		si.custom_minimum_size = Vector2(20, 20)
 		si.filled = (unlocked and s_i < stars)
 		star_row.add_child(si)
 
 	if unlocked:
-		UITheme.attach_button_juice(btn)
 		btn.pressed.connect(func(n: int = num): GameManager.start_level(n))
 	else:
-		btn.pressed.connect(func():
-			AudioManager.play_sfx("locked", 0.0, 0.75)
-			var tw := btn.create_tween()
-			tw.tween_property(btn, "position:x", btn.position.x - 5.0, 0.04)
-			tw.tween_property(btn, "position:x", btn.position.x + 5.0, 0.06)
-			tw.tween_property(btn, "position:x", btn.position.x, 0.04)
-		)
+		btn.pressed.connect(func(): AudioManager.play_sfx("locked", 0.0, 0.75))
 	return btn
+
+class _SubtleGrid extends Control:
+	func _draw() -> void:
+		var w := size.x if size.x > 10.0 else 540.0
+		var h := size.y if size.y > 10.0 else 960.0
+		var x := 0.0
+		while x < w:
+			draw_line(Vector2(x, 0), Vector2(x, h), Color(0.15, 0.24, 0.40, 0.12), 1.0)
+			x += 56.0
+		var y := 0.0
+		while y < h:
+			draw_line(Vector2(0, y), Vector2(w, y), Color(0.15, 0.24, 0.40, 0.08), 1.0)
+			y += 56.0

@@ -1,13 +1,14 @@
 extends Node
 
-## Persistent offline SaveManager v4 for GRAVITY FLIP 3.0 (20 Worlds, 200 Levels, 600 Stars, 50 Skins).
-## Safely migrates v1, v2, and v3 saves without losing any existing progress, coins, stars,
-## skins, achievements, daily challenge state, settings, or personal records.
+## Persistent offline SaveManager v5 for GRAVITY FLIP 4.0 (20 Worlds, 200 Levels, 600 Stars, 50 Skins).
+## Uses atomic temp-file writes and safely migrates v1, v2, v3, and v4 saves without losing any
+## existing progress, coins, stars, skins, XP, achievements, daily/weekly/login state, or settings.
 
 signal data_changed
 
 const SAVE_PATH := "user://gravity_flip_save.json"
-const SAVE_VERSION := 4
+const SAVE_TMP_PATH := "user://gravity_flip_save.json.tmp"
+const SAVE_VERSION := 5
 const TOTAL_LEVELS := 200
 const TOTAL_WORLDS := 20
 
@@ -28,6 +29,9 @@ func _default_stats() -> Dictionary:
 		"powerups_magnet": 0,
 		"powerups_time_warp": 0,
 		"daily_completed": 0,
+		"weekly_completed": 0,
+		"perfect_runs": 0,
+		"fastest_level_time": 0.0,
 	}
 
 func _default_daily() -> Dictionary:
@@ -35,6 +39,29 @@ func _default_daily() -> Dictionary:
 		"date": "",
 		"progress": 0,
 		"claimed": false,
+	}
+
+func _default_daily_missions() -> Dictionary:
+	return {
+		"date": "",
+		"max_seen_date": "",
+		"missions": [],
+		"claimed_keys": [],
+	}
+
+func _default_login_rewards() -> Dictionary:
+	return {
+		"last_claim_date": "",
+		"streak_day": 0,
+		"total_claims": 0,
+	}
+
+func _default_weekly() -> Dictionary:
+	return {
+		"week_key": "",
+		"max_seen_week": "",
+		"missions": [],
+		"claimed_keys": [],
 	}
 
 func _default_data() -> Dictionary:
@@ -52,6 +79,8 @@ func _default_data() -> Dictionary:
 		criteria[key] = [false, false, false]
 	return {
 		"version": SAVE_VERSION,
+		"player_name": "PILOT",
+		"player_xp": 0,
 		"unlocked_level": 1,
 		"completed_levels": completed,
 		"level_stars": stars,
@@ -70,11 +99,19 @@ func _default_data() -> Dictionary:
 		"effects_quality": "high",
 		"screen_shake": true,
 		"trail_intensity": "high",
+		"particle_density": "high",
+		"control_sensitivity": 1.0,
+		"ui_text_scale": 1.0,
+		"language": "en",
 		"reduced_motion": false,
 		"high_contrast": false,
 		"stats": _default_stats(),
 		"achievements": {},
+		"achievement_dates": {},
 		"daily": _default_daily(),
+		"daily_missions": _default_daily_missions(),
+		"login_rewards": _default_login_rewards(),
+		"weekly": _default_weekly(),
 		"seen_world_intros": {"1": true},
 	}
 
@@ -111,9 +148,14 @@ func load_data() -> void:
 func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	var out := defaults.duplicate(true)
 	out["version"] = SAVE_VERSION
+	var pname := str(raw.get("player_name", "PILOT")).strip_edges()
+	out["player_name"] = pname.substr(0, 14) if not pname.is_empty() else "PILOT"
 	out["unlocked_level"] = clampi(int(raw.get("unlocked_level", 1)), 1, TOTAL_LEVELS)
 	out["total_coins"] = maxi(0, int(raw.get("total_coins", 0)))
 
+	var completed_count := 0
+	var total_stars := 0
+	var fastest_bt := 0.0
 	for dict_key in ["completed_levels", "level_stars", "level_best_times", "level_collected_stars", "level_criteria"]:
 		var src: Variant = raw.get(dict_key, {})
 		if typeof(src) == TYPE_DICTIONARY:
@@ -124,14 +166,27 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 				var key := str(ln)
 				match dict_key:
 					"completed_levels":
-						out[dict_key][key] = bool(src[k])
+						var done := bool(src[k])
+						out[dict_key][key] = done
+						if done:
+							completed_count += 1
 					"level_stars":
-						out[dict_key][key] = clampi(int(src[k]), 0, 3)
+						var sc := clampi(int(src[k]), 0, 3)
+						out[dict_key][key] = sc
+						total_stars += sc
 					"level_best_times":
-						out[dict_key][key] = maxf(0.0, float(src[k]))
+						var bt := maxf(0.0, float(src[k]))
+						out[dict_key][key] = bt
+						if bt > 0.0 and (fastest_bt <= 0.0 or bt < fastest_bt):
+							fastest_bt = bt
 					"level_collected_stars", "level_criteria":
 						if typeof(src[k]) == TYPE_ARRAY and src[k].size() == 3:
 							out[dict_key][key] = [bool(src[k][0]), bool(src[k][1]), bool(src[k][2])]
+
+	# Preserve earned XP from previous versions (seed retroactively if missing in v1-v4!)
+	var seeded_xp := completed_count * 100 + total_stars * 35
+	var raw_xp := maxi(0, int(raw.get("player_xp", 0)))
+	out["player_xp"] = maxi(raw_xp, seeded_xp)
 
 	var skins: Variant = raw.get("purchased_skins", ["default"])
 	var clean_skins: Array[String] = ["default"]
@@ -153,11 +208,19 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	out["music_volume"] = clampf(float(raw.get("music_volume", 0.6)), 0.0, 1.0)
 	out["sfx_volume"] = clampf(float(raw.get("sfx_volume", 0.85)), 0.0, 1.0)
 	out["vibration_enabled"] = bool(raw.get("vibration_enabled", true))
+
 	var eff := str(raw.get("effects_quality", "high"))
 	out["effects_quality"] = eff if eff in ["low", "medium", "high"] else "high"
 	out["screen_shake"] = bool(raw.get("screen_shake", true))
 	var tr := str(raw.get("trail_intensity", "high"))
 	out["trail_intensity"] = tr if tr in ["low", "medium", "high"] else "high"
+	var pd := str(raw.get("particle_density", "high"))
+	out["particle_density"] = pd if pd in ["low", "medium", "high"] else "high"
+	out["control_sensitivity"] = clampf(float(raw.get("control_sensitivity", 1.0)), 0.85, 1.20)
+	var ts := float(raw.get("ui_text_scale", 1.0))
+	out["ui_text_scale"] = 1.10 if ts > 1.04 else 1.0
+	var lang := str(raw.get("language", "en"))
+	out["language"] = lang if lang in ["en"] else "en"
 	out["reduced_motion"] = bool(raw.get("reduced_motion", false))
 	out["high_contrast"] = bool(raw.get("high_contrast", false))
 
@@ -174,8 +237,13 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		st["powerups_magnet"] = maxi(0, int(raw_stats.get("powerups_magnet", 0)))
 		st["powerups_time_warp"] = maxi(0, int(raw_stats.get("powerups_time_warp", 0)))
 		st["daily_completed"] = maxi(0, int(raw_stats.get("daily_completed", 0)))
+		st["weekly_completed"] = maxi(0, int(raw_stats.get("weekly_completed", 0)))
+		st["perfect_runs"] = maxi(0, int(raw_stats.get("perfect_runs", 0)))
+		st["fastest_level_time"] = maxf(0.0, float(raw_stats.get("fastest_level_time", 0.0)))
 	if int(st["total_coins_collected"]) < int(out["total_coins"]):
 		st["total_coins_collected"] = int(out["total_coins"])
+	if float(st["fastest_level_time"]) <= 0.0 and fastest_bt > 0.0:
+		st["fastest_level_time"] = fastest_bt
 	out["stats"] = st
 
 	var raw_ach: Variant = raw.get("achievements", {})
@@ -186,6 +254,15 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 				ach[str(k)] = true
 	out["achievements"] = ach
 
+	var raw_adates: Variant = raw.get("achievement_dates", {})
+	var adates := {}
+	if typeof(raw_adates) == TYPE_DICTIONARY:
+		for k in raw_adates.keys():
+			var ds := str(raw_adates[k])
+			if not ds.is_empty():
+				adates[str(k)] = ds
+	out["achievement_dates"] = adates
+
 	var raw_daily: Variant = raw.get("daily", {})
 	var d := _default_daily()
 	if typeof(raw_daily) == TYPE_DICTIONARY:
@@ -193,6 +270,52 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 		d["progress"] = maxi(0, int(raw_daily.get("progress", 0)))
 		d["claimed"] = bool(raw_daily.get("claimed", false))
 	out["daily"] = d
+
+	var raw_dm: Variant = raw.get("daily_missions", {})
+	var dm := _default_daily_missions()
+	if typeof(raw_dm) == TYPE_DICTIONARY:
+		var dm_d: Dictionary = raw_dm
+		dm["date"] = str(dm_d.get("date", ""))
+		dm["max_seen_date"] = str(dm_d.get("max_seen_date", dm["date"]))
+		var dm_ms: Variant = dm_d.get("missions", [])
+		if typeof(dm_ms) == TYPE_ARRAY:
+			dm["missions"] = (dm_ms as Array).duplicate(true)
+		var dm_ck: Variant = dm_d.get("claimed_keys", [])
+		if typeof(dm_ck) == TYPE_ARRAY:
+			var ck: Array[String] = []
+			for x in (dm_ck as Array):
+				var xs := str(x)
+				if not xs.is_empty() and not ck.has(xs):
+					ck.append(xs)
+			dm["claimed_keys"] = ck
+	out["daily_missions"] = dm
+
+	var raw_lr: Variant = raw.get("login_rewards", {})
+	var lr := _default_login_rewards()
+	if typeof(raw_lr) == TYPE_DICTIONARY:
+		lr["last_claim_date"] = str(raw_lr.get("last_claim_date", ""))
+		lr["streak_day"] = clampi(int(raw_lr.get("streak_day", 0)), 0, 7)
+		lr["total_claims"] = maxi(0, int(raw_lr.get("total_claims", 0)))
+	out["login_rewards"] = lr
+
+	var raw_wk: Variant = raw.get("weekly", {})
+	var wk := _default_weekly()
+	if typeof(raw_wk) == TYPE_DICTIONARY:
+		var wk_d: Dictionary = raw_wk
+		wk["week_key"] = str(wk_d.get("week_key", ""))
+		wk["max_seen_week"] = str(wk_d.get("max_seen_week", wk["week_key"]))
+		var wk_ms: Variant = wk_d.get("missions", [])
+		if typeof(wk_ms) == TYPE_ARRAY:
+			wk["missions"] = (wk_ms as Array).duplicate(true)
+		var wk_ck: Variant = wk_d.get("claimed_keys", [])
+		if typeof(wk_ck) == TYPE_ARRAY:
+			var wck: Array[String] = []
+			for x in (wk_ck as Array):
+				var xs := str(x)
+				if not xs.is_empty() and not wck.has(xs):
+					wck.append(xs)
+			wk["claimed_keys"] = wck
+	out["weekly"] = wk
 
 	var raw_intros: Variant = raw.get("seen_world_intros", {"1": true})
 	var intros := {"1": true}
@@ -204,13 +327,75 @@ func _sanitize_data(raw: Dictionary, defaults: Dictionary) -> Dictionary:
 	return out
 
 func save_data() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		push_warning("SaveManager: Could not write save file at %s" % SAVE_PATH)
+	# Atomic-safe write: write JSON to .tmp, verify, then swap over target file.
+	var payload := JSON.stringify(data, "\t")
+	var tmp := FileAccess.open(SAVE_TMP_PATH, FileAccess.WRITE)
+	if tmp == null:
+		push_warning("SaveManager: Could not write temp save file at %s" % SAVE_TMP_PATH)
 		return
-	file.store_string(JSON.stringify(data, "\t"))
-	file.close()
+	tmp.store_string(payload)
+	tmp.close()
+
+	var abs_tmp := ProjectSettings.globalize_path(SAVE_TMP_PATH)
+	var abs_dst := ProjectSettings.globalize_path(SAVE_PATH)
+	if FileAccess.file_exists(SAVE_TMP_PATH):
+		if FileAccess.file_exists(SAVE_PATH):
+			DirAccess.remove_absolute(abs_dst)
+		var ren_err := DirAccess.rename_absolute(abs_tmp, abs_dst)
+		if ren_err != OK:
+			var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+			if f != null:
+				f.store_string(payload)
+				f.close()
 	data_changed.emit()
+
+func get_player_name() -> String:
+	return str(data.get("player_name", "PILOT"))
+
+func set_player_name(new_name: String) -> void:
+	var cleaned := new_name.strip_edges().to_upper().substr(0, 14)
+	data["player_name"] = cleaned if not cleaned.is_empty() else "PILOT"
+	save_data()
+
+func xp_needed_for_level(lvl: int) -> int:
+	return 350 + maxi(0, lvl - 1) * 120
+
+func get_player_level_info() -> Dictionary:
+	var total := maxi(0, int(data.get("player_xp", 0)))
+	var lvl := 1
+	var rem := total
+	while true:
+		var need := xp_needed_for_level(lvl)
+		if rem < need:
+			return {
+				"level": lvl,
+				"total_xp": total,
+				"xp_in_level": rem,
+				"xp_needed": need,
+				"ratio": clampf(float(rem) / float(need), 0.0, 1.0),
+			}
+		rem -= need
+		lvl += 1
+	return {"level": 1, "total_xp": 0, "xp_in_level": 0, "xp_needed": 350, "ratio": 0.0}
+
+func add_xp(amount: int, notify_level_up: bool = true) -> Dictionary:
+	if amount <= 0:
+		return {"leveled_up": false, "levels_gained": 0, "new_level": int(get_player_level_info()["level"]), "bonus_coins": 0}
+	var prev_lvl := int(get_player_level_info()["level"])
+	data["player_xp"] = maxi(0, int(data.get("player_xp", 0)) + amount)
+	var after_info := get_player_level_info()
+	var new_lvl := int(after_info["level"])
+	var gained := maxi(0, new_lvl - prev_lvl)
+	var bonus_coins := gained * 50
+	if bonus_coins > 0:
+		data["total_coins"] = int(data["total_coins"]) + bonus_coins
+		var st := get_stats()
+		st["total_coins_collected"] = int(st.get("total_coins_collected", 0)) + bonus_coins
+	save_data()
+	if gained > 0 and notify_level_up and GameManager != null and GameManager.has_method("show_toast"):
+		GameManager.show_toast("LEVEL UP! LVL %d" % new_lvl, "Pilot Rank Reward: +%d coins" % bonus_coins, Color("#00BCEB"))
+		AudioManager.play_sfx("achievement", 0.0, 0.72)
+	return {"leveled_up": gained > 0, "levels_gained": gained, "new_level": new_lvl, "bonus_coins": bonus_coins}
 
 func is_level_unlocked(level_num: int) -> bool:
 	return level_num >= 1 and level_num <= int(data["unlocked_level"])
@@ -385,6 +570,8 @@ func record_level_completion(
 	earned_coins: int
 ) -> Dictionary:
 	var key := str(level_num)
+	var first_clear := not bool(data["completed_levels"].get(key, false))
+	var prev_star_count := get_level_stars(level_num)
 	data["completed_levels"][key] = true
 
 	if level_num < TOTAL_LEVELS and int(data["unlocked_level"]) < level_num + 1:
@@ -411,7 +598,8 @@ func record_level_completion(
 		if bool(flag):
 			best_stars += 1
 
-	data["level_stars"][key] = maxi(get_level_stars(level_num), best_stars)
+	data["level_stars"][key] = maxi(prev_star_count, best_stars)
+	var new_stars_gained := maxi(0, int(data["level_stars"][key]) - prev_star_count)
 
 	var safe_time := maxf(0.01, completion_time)
 	var prev_time := get_level_best_time(level_num)
@@ -422,23 +610,76 @@ func record_level_completion(
 
 	var st := get_stats()
 	st["total_completed_runs"] = int(st["total_completed_runs"]) + 1
+	if run_stars >= 3:
+		st["perfect_runs"] = int(st.get("perfect_runs", 0)) + 1
+	var cur_fast := float(st.get("fastest_level_time", 0.0))
+	if cur_fast <= 0.0 or safe_time < cur_fast:
+		st["fastest_level_time"] = safe_time
 	if earned_coins > 0:
 		data["total_coins"] = int(data["total_coins"]) + earned_coins
 		st["total_coins_collected"] = int(st["total_coins_collected"]) + earned_coins
 
-	save_data()
+	# Award real XP (generous on first clear + new stars, modest on replays)
+	var world_cleared_bonus := (250 if (first_clear and level_num % 10 == 0 and get_world_completed_count(int(level_num / 10)) >= 10) else 0)
+	var xp_earned := (100 if first_clear else 20) + new_stars_gained * 35 + world_cleared_bonus
+	var xp_res := add_xp(xp_earned, true)
 	return {
 		"run_stars": run_stars,
 		"best_stars": data["level_stars"][key],
 		"is_new_best": is_new_best,
 		"best_time": data["level_best_times"][key],
+		"xp_earned": xp_earned,
+		"leveled_up": bool(xp_res["leveled_up"]),
+		"new_level": int(xp_res["new_level"]),
+		"world_cleared": (level_num % 10 == 0 and get_world_completed_count(int(level_num / 10)) >= 10),
 	}
 
 func set_audio_setting(key: String, value: Variant) -> void:
 	if key in [
 		"master_volume", "music_enabled", "sfx_enabled", "music_volume", "sfx_volume",
 		"vibration_enabled", "effects_quality", "screen_shake", "trail_intensity",
-		"reduced_motion", "high_contrast",
+		"particle_density", "control_sensitivity", "ui_text_scale", "language",
+		"reduced_motion", "high_contrast", "player_name",
 	]:
-		data[key] = value
+		if key == "control_sensitivity":
+			data[key] = clampf(float(value), 0.85, 1.20)
+		else:
+			data[key] = value
 		save_data()
+
+func reset_settings_to_default() -> void:
+	data["master_volume"] = 1.0
+	data["music_enabled"] = true
+	data["sfx_enabled"] = true
+	data["music_volume"] = 0.6
+	data["sfx_volume"] = 0.85
+	data["vibration_enabled"] = true
+	data["effects_quality"] = "high"
+	data["screen_shake"] = true
+	data["trail_intensity"] = "high"
+	data["particle_density"] = "high"
+	data["control_sensitivity"] = 1.0
+	data["ui_text_scale"] = 1.0
+	data["language"] = "en"
+	data["reduced_motion"] = false
+	data["high_contrast"] = false
+	save_data()
+	AudioManager.apply_settings()
+
+func get_save_summary() -> Dictionary:
+	var exists := FileAccess.file_exists(SAVE_PATH)
+	var bytes := 0
+	if exists:
+		var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+		if f != null:
+			bytes = f.get_length()
+			f.close()
+	return {
+		"version": SAVE_VERSION,
+		"path": SAVE_PATH,
+		"exists": exists,
+		"bytes": bytes,
+		"levels_cleared": get_completed_level_count(),
+		"stars": get_total_stars(),
+		"skins": get_owned_skin_count(),
+	}

@@ -94,6 +94,8 @@ func _ready() -> void:
 		"res://ui/achievements_menu.tscn",
 		"res://ui/stats_menu.tscn",
 		"res://ui/how_to_play_menu.tscn",
+		"res://ui/profile_menu.tscn",
+		"res://ui/weekly_menu.tscn",
 		"res://collectibles/powerup.tscn",
 	]:
 		if load(sp) == null:
@@ -408,30 +410,38 @@ func _ready() -> void:
 	p_game.queue_free()
 	await _wait_frames(2)
 
-	# 27. Daily Challenge: deterministic per date, progress, single claim, date rollover
+	# 27. Daily Missions (3 slots) + 7-Day Login Rewards: deterministic, single claim, date rollover
 	SaveManager.data = SaveManager._default_data()
 	var d_a: Dictionary = DailyManager.get_challenge_for_date("2026-12-21")
 	var d_b: Dictionary = DailyManager.get_challenge_for_date("2026-12-21")
 	var d_same := (str(d_a["type"]) == str(d_b["type"]) and int(d_a["target"]) == int(d_b["target"]) and int(d_a["reward"]) == int(d_b["reward"]))
 	var today_key := DailyManager.get_today_key()
-	var today_ch: Dictionary = DailyManager.get_challenge_for_date(today_key)
-	var today_target := int(today_ch["target"])
-	var today_reward := int(today_ch["reward"])
-	SaveManager.data["daily"] = {"date": today_key, "progress": 0, "claimed": false}
-	DailyManager._add_progress(today_target)
+	var today_chs: Array[Dictionary] = DailyManager.get_challenges_for_date(today_key)
+	var today_target := int(today_chs[0]["target"])
+	var today_reward := int(today_chs[0]["reward"])
+	SaveManager.data["daily_missions"] = {"date": "", "max_seen_date": "", "missions": [], "claimed_keys": []}
+	DailyManager._add_progress_slot(0, today_target)
 	var st_ready: Dictionary = DailyManager.get_status()
 	var claim_1 := DailyManager.claim_reward()
 	var claim_2 := DailyManager.claim_reward()
-	SaveManager.data["daily"]["date"] = "2020-01-01"
+	# Login calendar test
+	var l_st0: Dictionary = DailyManager.get_login_status()
+	var l_r1: Dictionary = DailyManager.claim_login_reward()
+	var l_r2: Dictionary = DailyManager.claim_login_reward() # duplicate MUST fail
+	# Rollover test
+	SaveManager.data["daily_missions"]["date"] = "2020-01-01"
+	SaveManager.data["daily_missions"]["max_seen_date"] = "2020-01-01"
 	var st_new_day: Dictionary = DailyManager.get_status()
 	_check(
 		d_same
+		and today_chs.size() == 3
 		and bool(st_ready["completed"])
 		and claim_1 == today_reward
 		and claim_2 == 0
+		and bool(l_st0["can_claim"]) and int(l_r1["day"]) == 1 and int(l_r2["day"]) == 0
 		and str(st_new_day["challenge"]["date"]) == today_key
 		and int(st_new_day["progress"]) == 0,
-		"27. Daily Challenge deterministic, claims once, and resets on date rollover"
+		"27. Daily Missions (3 slots) + 7-Day Login Rewards deterministic, single-claim & rollover verified"
 	)
 
 	# 28. Achievements: 18 definitions, single reward, reward skins & 20-World checks
@@ -449,7 +459,9 @@ func _ready() -> void:
 	SaveManager.data["completed_levels"]["200"] = true
 	AchievementManager.on_level_completed(200, 3, true, false)
 	var omega_ok: bool = AchievementManager.is_unlocked("omega_champion") and SaveManager.has_skin("omega_core") and SaveManager.has_skin("stellar_x")
-	_check(defs_count == 18 and pp_unlocked and not dup_unlock and omega_ok and c_after > c0, "28. Achievements (18 defined): Power Player + Omega Champion & reward skins verified")
+	var ach_date_ok: bool = not AchievementManager.get_unlock_date("omega_champion").is_empty()
+	var cats_ok: bool = AchievementManager.get_categories().size() >= 6
+	_check(defs_count == 18 and pp_unlocked and not dup_unlock and omega_ok and ach_date_ok and cats_ok and c_after > c0, "28. Achievements (18, 6 cats, unlock dates): Power Player + Omega Champion & reward skins verified")
 
 	# 29. Save v1 -> v2 Migration + Lifetime Stats persistence
 	var v1_payload := {
@@ -475,7 +487,7 @@ func _ready() -> void:
 	SaveManager.data = {}
 	SaveManager.load_data()
 	var mig_ok: bool = (
-		int(SaveManager.data.get("version", 0)) == 4
+		int(SaveManager.data.get("version", 0)) == 5
 		and int(SaveManager.data.get("unlocked_level", 0)) == 6
 		and SaveManager.get_total_coins() == 275
 		and SaveManager.get_selected_skin() == "purple"
@@ -486,14 +498,22 @@ func _ready() -> void:
 		and is_equal_approx(SaveManager.get_level_best_time(1), 19.2)
 		and int(SaveManager.get_stats().get("total_coins_collected", 0)) == 275
 		and SaveManager.data.has("achievements")
+		and SaveManager.data.has("achievement_dates")
 		and SaveManager.data.has("daily")
+		and SaveManager.data.has("daily_missions")
+		and SaveManager.data.has("login_rewards")
+		and SaveManager.data.has("weekly")
+		and int(SaveManager.data.get("player_xp", 0)) >= 375
 		and (SaveManager.data["completed_levels"] as Dictionary).size() == 200
 		and SaveManager.data.has("master_volume")
 		and SaveManager.data.has("effects_quality")
 		and SaveManager.data.has("trail_intensity")
+		and SaveManager.data.has("particle_density")
+		and SaveManager.data.has("control_sensitivity")
 		and SaveManager.data.has("seen_world_intros")
+		and not FileAccess.file_exists(SaveManager.SAVE_TMP_PATH)
 	)
-	_check(mig_ok, "29. Save v1/v2/v3 -> v4 migration preserves L01-50, coins, stars, skins & adds L51-200 + VFX")
+	_check(mig_ok, "29. Save v1-v4 -> v5 atomic migration preserves progress, seeds XP & adds daily/weekly/login/v4 settings")
 
 	# 30. How to Play interactive demo controls & silent default
 	var htp: HowToPlayMenu = (load("res://ui/how_to_play_menu.tscn") as PackedScene).instantiate()
@@ -570,6 +590,53 @@ func _ready() -> void:
 		and is_equal_approx(float(SaveManager.data["master_volume"]), 0.7)
 	)
 	_check(cnt_200 and unique_ok and w2_open and w20_open and vfx_pers, "32. All 200 levels / 20 worlds unique, unlock chain & VFX/Master settings persist")
+
+	# 33. Weekly Challenges + Player XP/Level-Up + 4.0 Settings Reset
+	SaveManager.data = SaveManager._default_data()
+	var wk_st: Dictionary = WeeklyManager.get_status()
+	var wk_ms: Array = wk_st["missions"]
+	var wk_t: int = int(wk_ms[0]["target"])
+	var wk_type: String = str(wk_ms[0]["challenge"]["type"])
+	WeeklyManager._add_progress_for_type(wk_type, wk_t)
+	var wk_c1: Dictionary = WeeklyManager.claim_mission(0)
+	var wk_c2: Dictionary = WeeklyManager.claim_mission(0)
+	var xp_before := int(SaveManager.get_player_level_info()["level"])
+	var xp_res: Dictionary = SaveManager.add_xp(1000, false)
+	var xp_after := int(SaveManager.get_player_level_info()["level"])
+	SaveManager.set_audio_setting("control_sensitivity", 1.15)
+	SaveManager.set_audio_setting("particle_density", "low")
+	SaveManager.set_audio_setting("ui_text_scale", 1.10)
+	SaveManager.set_player_name("ace pilot")
+	var set_40_ok := (
+		is_equal_approx(float(SaveManager.data["control_sensitivity"]), 1.15)
+		and str(SaveManager.data["particle_density"]) == "low"
+		and float(SaveManager.data["ui_text_scale"]) > 1.04
+		and SaveManager.get_player_name() == "ACE PILOT"
+	)
+	SaveManager.reset_settings_to_default()
+	var reset_ok := (
+		is_equal_approx(float(SaveManager.data["control_sensitivity"]), 1.0)
+		and str(SaveManager.data["particle_density"]) == "high"
+		and is_equal_approx(float(SaveManager.data["ui_text_scale"]), 1.0)
+	)
+	_check(
+		wk_ms.size() == 3
+		and int(wk_c1["coins"]) > 0 and int(wk_c2["coins"]) == 0
+		and bool(xp_res["leveled_up"]) and xp_after > xp_before
+		and set_40_ok and reset_ok,
+		"33. Weekly Challenges single-claim, Pilot XP/level-up, 4.0 settings & reset verified"
+	)
+
+	# 34. Verify LevelCompleteMenu renders Level 200 & World-clear summaries cleanly
+	var lc_inst: LevelCompleteMenu = (load("res://ui/level_complete.tscn") as PackedScene).instantiate()
+	add_child(lc_inst)
+	await _wait_frames(1)
+	lc_inst.show_results(LevelManager.get_level_info(10), 25.0, 3, [true, true, true], 120, 60, true, true, 350, true, 3, true, 0)
+	var world_ok: bool = lc_inst._world_bonus_box.visible and lc_inst._title_lbl.text.contains("WORLD")
+	lc_inst.show_results(LevelManager.get_level_info(200), 42.0, 3, [true, true, true], 500, 300, true, false, 600, false, 5, true, 1)
+	var finale_ok: bool = lc_inst._world_bonus_box.visible and lc_inst._title_lbl.text.contains("200")
+	lc_inst.queue_free()
+	_check(world_ok and finale_ok, "34. LevelCompleteMenu World Clear & Level 200 Omega Finale verified")
 
 	# Restore clean initial save (backup or default)
 	SaveManager.data = backup_save

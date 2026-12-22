@@ -1,8 +1,9 @@
 class_name LevelCompleteMenu
 extends CanvasLayer
 
-## Level completion overlay with animated 3-star showcase, transparent star criteria,
-## coins earned, completion time, Replay, and Next Level actions.
+## GRAVITY FLIP 4.0 — Polished Level Complete, World Complete, and Level 200 Finale.
+## Shows 3 Energy Star slots, star criteria, coins earned, XP earned (+ level-up badge),
+## completion time, personal best indicator, run deaths, and 4 clean actions.
 
 signal replay_requested
 signal next_level_requested
@@ -10,12 +11,18 @@ signal menu_requested
 signal main_menu_requested
 
 var _card: PanelContainer
+var _card_style: StyleBoxFlat
+var _badge_lbl: Label
 var _title_lbl: Label
 var _sub_lbl: Label
 var _stars: Array[StarIcon] = []
 var _criteria_labels: Array[Label] = []
 var _coins_lbl: Label
+var _xp_lbl: Label
 var _time_lbl: Label
+var _meta_lbl: Label
+var _world_bonus_box: PanelContainer
+var _world_bonus_lbl: Label
 var _next_btn: Button
 var _main_menu_btn: Button
 
@@ -27,163 +34,166 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.03, 0.11, 0.78)
+	backdrop.color = Color(0.02, 0.04, 0.09, 0.86)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	add_child(margin)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	margin.add_child(center)
 
 	_card = PanelContainer.new()
-	_card.custom_minimum_size = Vector2(430, 560)
-	var style := UITheme.make_panel_style(Color(0.055, 0.088, 0.23, 0.97), Color(0.0, 0.9, 1.0, 0.65), 28, 2, 0.65)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 28
-	style.content_margin_bottom = 26
-	_card.add_theme_stylebox_override("panel", style)
+	_card.custom_minimum_size = Vector2(360, 0)
+	_card_style = UITheme.make_dash_card(UITheme.DASH_BG, UITheme.DASH_CYAN, 22, 2, 20, 20)
+	_card.add_theme_stylebox_override("panel", _card_style)
 	center.add_child(_card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 10)
 	_card.add_child(v)
+
+	_badge_lbl = Label.new()
+	_badge_lbl.text = "LEVEL CLEAR"
+	_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge_lbl.add_theme_font_size_override("font_size", 11)
+	_badge_lbl.add_theme_color_override("font_color", UITheme.DASH_CYAN)
+	v.add_child(_badge_lbl)
 
 	_title_lbl = Label.new()
 	_title_lbl.text = "LEVEL COMPLETE"
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_lbl.add_theme_font_size_override("font_size", 28)
-	_title_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
+	_title_lbl.add_theme_font_size_override("font_size", 24 + UITheme.get_ui_scale_delta())
+	_title_lbl.add_theme_color_override("font_color", UITheme.DASH_TEXT)
 	v.add_child(_title_lbl)
 
 	_sub_lbl = Label.new()
-	_sub_lbl.text = "LEVEL 01 — FIRST LIGHT"
+	_sub_lbl.text = "LVL 001"
 	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub_lbl.add_theme_font_size_override("font_size", 14)
-	_sub_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+	_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_sub_lbl.add_theme_color_override("font_color", UITheme.DASH_MUTED)
 	v.add_child(_sub_lbl)
 
-	# 3-star showcase row
 	var star_row := HBoxContainer.new()
 	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	star_row.add_theme_constant_override("separation", 14)
-	star_row.custom_minimum_size = Vector2(0, 74)
+	star_row.custom_minimum_size = Vector2(0, 62)
 	v.add_child(star_row)
-
 	for i in range(3):
 		var si := StarIcon.new()
-		si.custom_minimum_size = Vector2(62 if i == 1 else 52, 62 if i == 1 else 52)
+		si.custom_minimum_size = Vector2(58 if i == 1 else 48, 58 if i == 1 else 48)
 		si.filled = false
 		star_row.add_child(si)
 		_stars.append(si)
 
-	# Transparent criteria box so players always understand how to earn all 3 stars
+	# Criteria box
 	var crit_panel := PanelContainer.new()
-	var cs := UITheme.make_panel_style(Color(0.035, 0.055, 0.16, 0.9), Color(0.55, 0.68, 1.0, 0.25), 16, 1, 0.2)
-	cs.content_margin_left = 16
-	cs.content_margin_right = 16
-	cs.content_margin_top = 12
-	cs.content_margin_bottom = 12
-	crit_panel.add_theme_stylebox_override("panel", cs)
+	crit_panel.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_SEC, UITheme.DASH_BORDER, 14, 1, 14, 10))
 	v.add_child(crit_panel)
-
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
+	cv.add_theme_constant_override("separation", 4)
 	crit_panel.add_child(cv)
-
 	for i in range(3):
 		var cl := Label.new()
-		cl.text = ""
-		cl.add_theme_font_size_override("font_size", 14)
-		cl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
+		cl.add_theme_font_size_override("font_size", 12)
+		cl.add_theme_color_override("font_color", UITheme.DASH_TEXT)
 		cv.add_child(cl)
 		_criteria_labels.append(cl)
 
-	# Stats strip: coins + time
+	# 3-Metric Strip: Coins | XP | Time
 	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 12)
+	stats.add_theme_constant_override("separation", 8)
 	v.add_child(stats)
 
-	var c_box := PanelContainer.new()
-	c_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var st_style := UITheme.make_panel_style(Color(0.08, 0.11, 0.28, 0.9), Color(1.0, 0.82, 0.30, 0.38), 14, 1, 0.15)
-	st_style.content_margin_left = 12
-	st_style.content_margin_right = 12
-	st_style.content_margin_top = 10
-	st_style.content_margin_bottom = 10
-	c_box.add_theme_stylebox_override("panel", st_style)
-	stats.add_child(c_box)
+	_coins_lbl = _make_stat_tile(stats, "COINS", "+0", UITheme.DASH_GOLD)
+	_xp_lbl = _make_stat_tile(stats, "XP EARNED", "+0", UITheme.DASH_CYAN)
+	_time_lbl = _make_stat_tile(stats, "TIME", "0.0s", UITheme.DASH_GREEN)
 
-	var crow := HBoxContainer.new()
-	crow.alignment = BoxContainer.ALIGNMENT_CENTER
-	crow.add_theme_constant_override("separation", 6)
-	c_box.add_child(crow)
-	var ci := CoinIcon.new()
-	ci.custom_minimum_size = Vector2(24, 24)
-	crow.add_child(ci)
-	_coins_lbl = Label.new()
-	_coins_lbl.text = "+0"
-	_coins_lbl.add_theme_font_size_override("font_size", 20)
-	_coins_lbl.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
-	crow.add_child(_coins_lbl)
+	_meta_lbl = Label.new()
+	_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_meta_lbl.add_theme_font_size_override("font_size", 11)
+	_meta_lbl.add_theme_color_override("font_color", UITheme.DASH_MUTED)
+	v.add_child(_meta_lbl)
 
-	var t_box := PanelContainer.new()
-	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var t_style := st_style.duplicate() as StyleBoxFlat
-	t_style.border_color = Color(0.0, 0.88, 1.0, 0.38)
-	t_box.add_theme_stylebox_override("panel", t_style)
-	stats.add_child(t_box)
-
-	_time_lbl = Label.new()
-	_time_lbl.text = "0.0s"
-	_time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_time_lbl.add_theme_font_size_override("font_size", 20)
-	_time_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
-	t_box.add_child(_time_lbl)
-
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 4)
-	v.add_child(sp)
+	# World Completion Bonus Card (shown on 10, 20, ..., 190, and 200)
+	_world_bonus_box = PanelContainer.new()
+	_world_bonus_box.add_theme_stylebox_override("panel", UITheme.make_dash_card(Color("#1A231E"), UITheme.DASH_GOLD, 12, 1, 12, 8))
+	_world_bonus_box.visible = false
+	v.add_child(_world_bonus_box)
+	_world_bonus_lbl = Label.new()
+	_world_bonus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_world_bonus_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_world_bonus_lbl.add_theme_font_size_override("font_size", 11)
+	_world_bonus_lbl.add_theme_color_override("font_color", UITheme.DASH_GOLD)
+	_world_bonus_box.add_child(_world_bonus_lbl)
 
 	_next_btn = Button.new()
 	_next_btn.text = "NEXT LEVEL"
-	_next_btn.custom_minimum_size = Vector2(0, 58)
-	_next_btn.add_theme_font_size_override("font_size", 21)
-	UITheme.apply_hero_play_button(_next_btn)
+	_next_btn.custom_minimum_size = Vector2(0, 50)
+	_next_btn.add_theme_font_size_override("font_size", 16)
+	UITheme.apply_dash_primary_button(_next_btn)
 	_next_btn.pressed.connect(func(): next_level_requested.emit())
 	v.add_child(_next_btn)
 
 	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 10)
+	btn_row.add_theme_constant_override("separation", 8)
 	v.add_child(btn_row)
 
 	var replay_btn := Button.new()
-	replay_btn.text = "REPLAY"
+	replay_btn.text = "RETRY"
 	replay_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	replay_btn.custom_minimum_size = Vector2(0, 48)
-	replay_btn.add_theme_font_size_override("font_size", 15)
-	UITheme.apply_primary_button(replay_btn, UITheme.PURPLE)
+	replay_btn.custom_minimum_size = Vector2(0, 42)
+	replay_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_dash_button(replay_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 10, UITheme.DASH_TEXT)
 	replay_btn.pressed.connect(func(): replay_requested.emit())
 	btn_row.add_child(replay_btn)
 
 	var levels_btn := Button.new()
-	levels_btn.text = "LEVELS"
+	levels_btn.text = "WORLDS"
 	levels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	levels_btn.custom_minimum_size = Vector2(0, 48)
-	levels_btn.add_theme_font_size_override("font_size", 15)
-	UITheme.apply_secondary_button(levels_btn, UITheme.CYAN)
+	levels_btn.custom_minimum_size = Vector2(0, 42)
+	levels_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_dash_button(levels_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_CYAN, 10, UITheme.DASH_CYAN)
 	levels_btn.pressed.connect(func(): menu_requested.emit())
 	btn_row.add_child(levels_btn)
 
-	var menu_btn := Button.new()
-	menu_btn.text = "MENU"
-	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	menu_btn.custom_minimum_size = Vector2(0, 48)
-	menu_btn.add_theme_font_size_override("font_size", 15)
-	UITheme.apply_secondary_button(menu_btn)
-	menu_btn.pressed.connect(func(): main_menu_requested.emit())
-	btn_row.add_child(menu_btn)
-	_main_menu_btn = menu_btn
+	_main_menu_btn = Button.new()
+	_main_menu_btn.text = "MENU"
+	_main_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_main_menu_btn.custom_minimum_size = Vector2(0, 42)
+	_main_menu_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.style_dash_button(_main_menu_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 10, UITheme.DASH_MUTED)
+	_main_menu_btn.pressed.connect(func(): main_menu_requested.emit())
+	btn_row.add_child(_main_menu_btn)
+
+func _make_stat_tile(parent: HBoxContainer, label_text: String, val_text: String, col: Color) -> Label:
+	var pc := PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_CARD, UITheme.DASH_BORDER, 12, 1, 6, 8))
+	parent.add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	pc.add_child(vb)
+	var vl := Label.new()
+	vl.text = val_text
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vl.add_theme_font_size_override("font_size", 15)
+	vl.add_theme_color_override("font_color", col)
+	vb.add_child(vl)
+	var ll := Label.new()
+	ll.text = label_text
+	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ll.add_theme_font_size_override("font_size", 9)
+	ll.add_theme_color_override("font_color", UITheme.DASH_MUTED)
+	vb.add_child(ll)
+	return vl
 
 func show_results(
 	level_info: Dictionary,
@@ -193,58 +203,81 @@ func show_results(
 	total_coins_earned: int,
 	bonus_coins: int,
 	is_new_best: bool,
-	has_next: bool
+	has_next: bool,
+	xp_earned: int = 0,
+	leveled_up: bool = false,
+	new_level: int = 1,
+	world_cleared: bool = false,
+	run_deaths: int = 0
 ) -> void:
 	var num := int(level_info["num"])
 	var th := WorldThemes.get_theme(num)
 	var p_col: Color = th["primary"]
-	var cs := _card.get_theme_stylebox("panel")
-	if cs is StyleBoxFlat:
-		(cs as StyleBoxFlat).border_color = Color(p_col.r, p_col.g, p_col.b, 0.72)
+	_card_style.border_color = Color(p_col.r, p_col.g, p_col.b, 0.72)
 	var par := float(level_info["par_time"])
+
 	if num == 200:
+		_badge_lbl.text = "OMEGA CHAMPION  •  20/20 WORLDS"
 		_title_lbl.text = "ALL 200 CONQUERED!"
-		_sub_lbl.text = "20/20 WORLDS  •  %d/600 STARS  •  OMEGA CHAMPION" % SaveManager.get_total_stars()
-	elif num % 10 == 0:
-		_title_lbl.text = "WORLD %02d CLEARED!" % int(num / 10)
+		_sub_lbl.text = "TOTAL STARS: %d / 600  •  LEGENDARY FINISH" % SaveManager.get_total_stars()
+		_world_bonus_box.visible = true
+		_world_bonus_lbl.text = "Final Reward Unlocked: OMEGA-CORE Mythic Skin & +500c!"
+	elif world_cleared:
+		var wid := int(num / 10)
+		_badge_lbl.text = "WORLD %02d COMPLETE" % wid
+		_title_lbl.text = "WORLD %02d CLEARED!" % wid
 		_sub_lbl.text = "LVL %03d  •  %s" % [num, str(level_info["name"])]
+		_world_bonus_box.visible = true
+		_world_bonus_lbl.text = "10/10 Cleared  •  %d/30 Stars  •  +250 XP Bonus  •  World %02d Unlocked!" % [SaveManager.get_world_stars(wid), wid + 1]
 	else:
-		_title_lbl.text = "LEVEL COMPLETE!"
+		_badge_lbl.text = "PERSONAL BEST!" if is_new_best else "LEVEL CLEAR"
+		_title_lbl.text = "LEVEL COMPLETE"
 		_sub_lbl.text = "LVL %03d  •  %s" % [num, str(level_info["name"])]
-	_title_lbl.add_theme_color_override("font_color", p_col.lightened(0.2))
-	var collected := maxi(0, total_coins_earned - bonus_coins)
-	_coins_lbl.text = "+%d (+%d)" % [collected, bonus_coins] if bonus_coins > 0 else "+%d" % total_coins_earned
-	_time_lbl.text = ("%.1fs  NEW!" % completion_time) if is_new_best else ("%.1fs" % completion_time)
+		_world_bonus_box.visible = false
+
+	_coins_lbl.text = "+%d" % total_coins_earned
+	_xp_lbl.text = "+%d" % xp_earned
+	_time_lbl.text = ("%.1fs ★" % completion_time) if is_new_best else ("%.1fs" % completion_time)
+
+	var parts: Array[String] = []
+	if bonus_coins > 0:
+		parts.append("Clear bonus +%dc" % bonus_coins)
+	if is_new_best:
+		parts.append("New best time")
+	if leveled_up:
+		parts.append("Level Up → LVL %d!" % new_level)
+	parts.append("Flawless run!" if run_deaths == 0 else "Deaths: %d" % run_deaths)
+	_meta_lbl.text = "  •  ".join(parts)
+
 	_next_btn.text = "NEXT LEVEL" if has_next else "MAIN MENU"
-	if _main_menu_btn != null:
-		_main_menu_btn.visible = has_next
+	_main_menu_btn.visible = has_next
 
 	var lines := [
-		["[✓] Clear the level" if bool(criteria_flags[0]) else "[ ] Clear the level", bool(criteria_flags[0])],
-		["[✓] Collect 3/3 Energy Stars" if bool(criteria_flags[1]) else "[ ] Collect 3/3 Energy Stars (%d/3)" % stars_collected_count, bool(criteria_flags[1])],
-		["[✓] Beat %.1fs target time" % par if bool(criteria_flags[2]) else "[ ] Beat %.1fs target (got %.1fs)" % [par, completion_time], bool(criteria_flags[2])],
+		["✓ Clear the level" if bool(criteria_flags[0]) else "○ Clear the level", bool(criteria_flags[0])],
+		["✓ Collect 3/3 Energy Stars" if bool(criteria_flags[1]) else "○ Energy Stars (%d/3)" % stars_collected_count, bool(criteria_flags[1])],
+		["✓ Beat %.1fs target" % par if bool(criteria_flags[2]) else "○ Target %.1fs (got %.1fs)" % [par, completion_time], bool(criteria_flags[2])],
 	]
 	for i in range(3):
 		_criteria_labels[i].text = str(lines[i][0])
-		_criteria_labels[i].add_theme_color_override("font_color", UITheme.GOLD_BRIGHT if bool(lines[i][1]) else UITheme.TEXT_MUTED)
+		_criteria_labels[i].add_theme_color_override("font_color", UITheme.DASH_GOLD if bool(lines[i][1]) else UITheme.DASH_MUTED)
 
 	for si in _stars:
 		si.filled = false
 
 	show()
-	_card.pivot_offset = _card.size * 0.5
-	_card.scale = Vector2(0.86, 0.86)
-	_card.modulate.a = 0.0
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.set_parallel(true)
-	tw.tween_property(_card, "scale", Vector2.ONE, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	tw.tween_property(_card, "modulate:a", 1.0, 0.18)
+	if not bool(SaveManager.data.get("reduced_motion", false)):
+		_card.pivot_offset = _card.size * 0.5
+		_card.scale = Vector2(0.90, 0.90)
+		_card.modulate.a = 0.0
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.set_parallel(true)
+		tw.tween_property(_card, "scale", Vector2.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw.tween_property(_card, "modulate:a", 1.0, 0.16)
 
-	# Staggered satisfying star reveal
 	for i in range(3):
 		if bool(criteria_flags[i]):
-			var delay := 0.28 + float(i) * 0.22
+			var delay := 0.24 + float(i) * 0.20
 			var stw := create_tween()
 			stw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 			stw.tween_interval(delay)

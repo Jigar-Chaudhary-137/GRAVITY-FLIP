@@ -36,6 +36,7 @@ var _active_pointers: Dictionary = {}
 var _magnet_timer: float = 0.0
 var _warp_timer: float = 0.0
 var _died_in_session: bool = false
+var _run_deaths: int = 0
 var _used_shield_this_run: bool = false
 var _warp_overlay: ColorRect
 
@@ -256,6 +257,8 @@ func _on_star_collected(star_index: int) -> void:
 	if star_index >= 0 and star_index < 3 and not _run_stars[star_index]:
 		_run_stars[star_index] = true
 		_hud.set_star_collected(star_index)
+		DailyManager.on_stars_collected(1)
+		WeeklyManager.on_stars_collected(1)
 
 func _on_coin_collected(amount: int) -> void:
 	_run_coins += amount
@@ -263,6 +266,7 @@ func _on_coin_collected(amount: int) -> void:
 	if _player != null:
 		_player.trigger_coin_flash()
 	DailyManager.on_coins_collected(amount)
+	WeeklyManager.on_coins_collected(amount)
 
 func _on_player_died() -> void:
 	if _is_ended:
@@ -270,6 +274,7 @@ func _on_player_died() -> void:
 	_is_ended = true
 	_is_running = false
 	_died_in_session = true
+	_run_deaths += 1
 	_magnet_timer = 0.0
 	_warp_timer = 0.0
 	GameManager.reset_hazard_time_scale()
@@ -333,6 +338,7 @@ func _on_portal_reached(_portal_pos: Vector2) -> void:
 	var result := SaveManager.record_level_completion(level_num, _run_time, _run_stars, criteria, total_earned)
 	DailyManager.on_run_survived(_run_time)
 	DailyManager.on_level_completed(earned_rating, _died_in_session, _used_shield_this_run)
+	WeeklyManager.on_level_completed(_died_in_session, bool(result.get("world_cleared", false)))
 	AchievementManager.on_level_completed(level_num, earned_rating, _run_time <= par_time, _died_in_session)
 
 	# Celebratory gentle zoom pulse
@@ -348,7 +354,12 @@ func _on_portal_reached(_portal_pos: Vector2) -> void:
 		total_earned,
 		bonus,
 		bool(result["is_new_best"]),
-		LevelManager.has_next_level(level_num)
+		LevelManager.has_next_level(level_num),
+		int(result.get("xp_earned", 0)),
+		bool(result.get("leveled_up", false)),
+		int(result.get("new_level", 1)),
+		bool(result.get("world_cleared", false)),
+		_run_deaths
 	)
 
 func _toggle_pause() -> void:

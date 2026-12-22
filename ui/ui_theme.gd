@@ -23,6 +23,74 @@ const TEXT_WHITE := Color("#f4f8ff")
 const TEXT_MUTED := Color("#8ea3cc")
 const TEXT_DIM := Color("#5b6d94")
 
+# Professional Android Dashboard design system tokens (GRAVITY FLIP 4.0)
+const DASH_BG := Color("#070D1B")
+const DASH_SEC := Color("#101A30")
+const DASH_CARD := Color("#111D35")
+const DASH_CARD_HOV := Color("#162544")
+const DASH_BORDER := Color("#263B5D")
+const DASH_CYAN := Color("#00BCEB")
+const DASH_TEXT := Color("#F4F7FC")
+const DASH_MUTED := Color("#9BAAC3")
+const DASH_GOLD := Color("#E5B84B")
+const DASH_GREEN := Color("#22C55E")
+const DASH_RED := Color("#EF4444")
+
+static func make_dash_card(bg: Color = DASH_CARD, border: Color = DASH_BORDER, radius: int = 16, bw: int = 1, pad_x: int = 14, pad_y: int = 12) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 1.2
+	return sb
+
+static func style_dash_button(btn: Button, bg: Color = DASH_CARD, hover_bg: Color = DASH_CARD_HOV, border: Color = DASH_BORDER, radius: int = 12, text_col: Color = DASH_TEXT) -> void:
+	var n := make_dash_card(bg, border, radius, 1, 10, 6)
+	var h := make_dash_card(hover_bg, border.lightened(0.18), radius, 1, 10, 6)
+	var d := make_dash_card(Color("#0B1324"), Color("#1A2945"), radius, 1, 10, 6)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", h)
+	btn.add_theme_stylebox_override("disabled", d)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", text_col.lightened(0.12))
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	attach_button_juice(btn)
+
+static func apply_dash_primary_button(btn: Button) -> void:
+	var n := make_dash_card(DASH_CYAN, Color("#4DD8FA"), 14, 0, 14, 10)
+	n.shadow_color = Color(0.0, 0.74, 0.92, 0.25)
+	n.shadow_size = 8
+	n.shadow_offset = Vector2(0, 3)
+	var h := n.duplicate() as StyleBoxFlat
+	h.bg_color = Color("#1ACBF5")
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = Color("#009BC2")
+	var d := make_dash_card(Color("#15243D"), Color("#263B5D"), 14, 1, 14, 10)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_stylebox_override("disabled", d)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.add_theme_color_override("font_color", Color("#041321"))
+	btn.add_theme_color_override("font_hover_color", Color("#041321"))
+	btn.add_theme_color_override("font_pressed_color", Color("#041321"))
+	btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	attach_button_juice(btn)
+
+static func get_ui_scale_delta() -> int:
+	return 2 if float(SaveManager.data.get("ui_text_scale", 1.0)) > 1.04 else 0
+
 static func make_panel_style(
 	bg_color: Color = BG_GLASS,
 	border_color: Color = Color(0.0, 0.9, 1.0, 0.35),

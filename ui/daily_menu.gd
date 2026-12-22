@@ -1,20 +1,18 @@
 class_name DailyMenu
 extends CanvasLayer
 
-## Offline Daily Challenge modal generated deterministically from the local date.
+## GRAVITY FLIP 4.0 — Daily Missions (3 Deterministic Slots) + 7-Day Login Calendar
+## + Quick Weekly Challenges tab switch. Offline local persistence with single-claim guards.
 
 signal closed
 signal reward_claimed(amount: int)
+signal weekly_requested
 
 var _card: PanelContainer
 var _date_lbl: Label
-var _title_lbl: Label
-var _desc_lbl: Label
-var _progress_lbl: Label
-var _progress_fill: ColorRect
-var _progress_bg: ColorRect
-var _reward_lbl: Label
-var _claim_btn: Button
+var _missions_box: VBoxContainer
+var _login_grid: HBoxContainer
+var _login_claim_btn: Button
 var _status_lbl: Label
 
 func _ready() -> void:
@@ -25,129 +23,121 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.03, 0.11, 0.80)
+	backdrop.color = Color(0.02, 0.04, 0.09, 0.88)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", int(maxf(16.0, UITheme.get_safe_top_offset() * 0.6)))
+	margin.add_theme_constant_override("margin_bottom", int(maxf(16.0, UITheme.get_safe_bottom_offset() * 0.6)))
+	add_child(margin)
 
 	_card = PanelContainer.new()
-	_card.custom_minimum_size = Vector2(448, 490)
-	var style := UITheme.make_panel_style(Color(0.055, 0.085, 0.22, 0.98), Color(1.0, 0.82, 0.30, 0.65), 28, 2, 0.68)
-	style.content_margin_left = 26
-	style.content_margin_right = 26
-	style.content_margin_top = 26
-	style.content_margin_bottom = 24
-	_card.add_theme_stylebox_override("panel", style)
-	center.add_child(_card)
+	_card.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_BG, UITheme.DASH_BORDER, 22, 1, 16, 16))
+	margin.add_child(_card)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 10)
 	_card.add_child(v)
 
+	# Header
+	var hdr_row := HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	v.add_child(hdr_row)
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_row.add_child(title_vb)
 	var hdr := Label.new()
-	hdr.text = "DAILY CHALLENGE"
-	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hdr.add_theme_font_size_override("font_size", 27)
-	hdr.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
-	v.add_child(hdr)
-
+	hdr.text = "DAILY MISSIONS"
+	hdr.add_theme_font_size_override("font_size", 21 + UITheme.get_ui_scale_delta())
+	hdr.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+	title_vb.add_child(hdr)
 	_date_lbl = Label.new()
-	_date_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_date_lbl.add_theme_font_size_override("font_size", 12)
-	_date_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
-	v.add_child(_date_lbl)
+	_date_lbl.add_theme_font_size_override("font_size", 11)
+	_date_lbl.add_theme_color_override("font_color", UITheme.DASH_MUTED)
+	title_vb.add_child(_date_lbl)
 
-	var inner := PanelContainer.new()
-	var is_s := UITheme.make_panel_style(Color(0.035, 0.055, 0.16, 0.95), Color(0.0, 0.88, 1.0, 0.38), 20, 2, 0.25)
-	is_s.content_margin_left = 18
-	is_s.content_margin_right = 18
-	is_s.content_margin_top = 18
-	is_s.content_margin_bottom = 18
-	inner.add_theme_stylebox_override("panel", is_s)
-	v.add_child(inner)
+	var wk_btn := Button.new()
+	wk_btn.text = "WEEKLY >"
+	wk_btn.custom_minimum_size = Vector2(96, 36)
+	wk_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wk_btn.add_theme_font_size_override("font_size", 11)
+	UITheme.style_dash_button(wk_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_GOLD, 10, UITheme.DASH_GOLD)
+	wk_btn.pressed.connect(func():
+		hide()
+		weekly_requested.emit()
+	)
+	hdr_row.add_child(wk_btn)
 
-	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 10)
-	inner.add_child(iv)
+	# Scrollable body (3 daily missions + 7-day login strip)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
 
-	_title_lbl = Label.new()
-	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_lbl.add_theme_font_size_override("font_size", 22)
-	_title_lbl.add_theme_color_override("font_color", UITheme.CYAN_SOFT)
-	iv.add_child(_title_lbl)
+	var inner_v := VBoxContainer.new()
+	inner_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner_v.add_theme_constant_override("separation", 10)
+	scroll.add_child(inner_v)
 
-	_desc_lbl = Label.new()
-	_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc_lbl.add_theme_font_size_override("font_size", 15)
-	_desc_lbl.add_theme_color_override("font_color", UITheme.TEXT_WHITE)
-	iv.add_child(_desc_lbl)
+	# 7-Day Login Reward Calendar
+	var cal_card := PanelContainer.new()
+	cal_card.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_SEC, Color(0.90, 0.72, 0.29, 0.40), 16, 1, 12, 12))
+	inner_v.add_child(cal_card)
+	var cal_v := VBoxContainer.new()
+	cal_v.add_theme_constant_override("separation", 8)
+	cal_card.add_child(cal_v)
 
-	_progress_bg = ColorRect.new()
-	_progress_bg.custom_minimum_size = Vector2(0, 14)
-	_progress_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_progress_bg.color = Color(0.10, 0.15, 0.34, 1.0)
-	iv.add_child(_progress_bg)
+	var cal_hdr := Label.new()
+	cal_hdr.text = "7-DAY LOGIN REWARDS"
+	cal_hdr.add_theme_font_size_override("font_size", 12)
+	cal_hdr.add_theme_color_override("font_color", UITheme.DASH_GOLD)
+	cal_v.add_child(cal_hdr)
 
-	_progress_fill = ColorRect.new()
-	_progress_fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_progress_fill.anchor_right = 0.0
-	_progress_fill.color = UITheme.CYAN
-	_progress_bg.add_child(_progress_fill)
+	_login_grid = HBoxContainer.new()
+	_login_grid.add_theme_constant_override("separation", 4)
+	cal_v.add_child(_login_grid)
 
-	_progress_lbl = Label.new()
-	_progress_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_progress_lbl.add_theme_font_size_override("font_size", 14)
-	_progress_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
-	iv.add_child(_progress_lbl)
+	_login_claim_btn = Button.new()
+	_login_claim_btn.custom_minimum_size = Vector2(0, 38)
+	_login_claim_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_dash_primary_button(_login_claim_btn)
+	_login_claim_btn.pressed.connect(_on_claim_login)
+	cal_v.add_child(_login_claim_btn)
 
-	var rew_row := HBoxContainer.new()
-	rew_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	rew_row.add_theme_constant_override("separation", 8)
-	v.add_child(rew_row)
+	# 3 Mission Cards Header
+	var m_hdr := Label.new()
+	m_hdr.text = "TODAY'S 3 MISSIONS"
+	m_hdr.add_theme_font_size_override("font_size", 12)
+	m_hdr.add_theme_color_override("font_color", UITheme.DASH_CYAN)
+	inner_v.add_child(m_hdr)
 
-	var ci := CoinIcon.new()
-	ci.custom_minimum_size = Vector2(24, 24)
-	rew_row.add_child(ci)
+	_missions_box = VBoxContainer.new()
+	_missions_box.add_theme_constant_override("separation", 9)
+	inner_v.add_child(_missions_box)
 
-	_reward_lbl = Label.new()
-	_reward_lbl.add_theme_font_size_override("font_size", 20)
-	_reward_lbl.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
-	rew_row.add_child(_reward_lbl)
+	var note := Label.new()
+	note.text = "Offline daily rotation  •  Resets every calendar day"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 10)
+	note.add_theme_color_override("font_color", Color("#64748B"))
+	inner_v.add_child(note)
 
 	_status_lbl = Label.new()
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_lbl.custom_minimum_size = Vector2(0, 20)
-	_status_lbl.add_theme_font_size_override("font_size", 13)
-	_status_lbl.add_theme_color_override("font_color", UITheme.SUCCESS)
+	_status_lbl.custom_minimum_size = Vector2(0, 18)
+	_status_lbl.add_theme_font_size_override("font_size", 12)
+	_status_lbl.add_theme_color_override("font_color", UITheme.DASH_GREEN)
 	v.add_child(_status_lbl)
-
-	_claim_btn = Button.new()
-	_claim_btn.custom_minimum_size = Vector2(0, 56)
-	_claim_btn.add_theme_font_size_override("font_size", 19)
-	UITheme.apply_hero_play_button(_claim_btn)
-	_claim_btn.pressed.connect(_on_claim_pressed)
-	v.add_child(_claim_btn)
-
-	var note_pad := Control.new()
-	note_pad.custom_minimum_size = Vector2(0, 4)
-	v.add_child(note_pad)
-
-	var note := Label.new()
-	note.text = "Offline daily rotation  •  Resets each calendar day"
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 11)
-	note.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-	v.add_child(note)
 
 	var close_btn := Button.new()
 	close_btn.text = "CLOSE"
-	close_btn.custom_minimum_size = Vector2(0, 48)
-	close_btn.add_theme_font_size_override("font_size", 16)
-	UITheme.apply_secondary_button(close_btn)
+	close_btn.custom_minimum_size = Vector2(0, 44)
+	close_btn.add_theme_font_size_override("font_size", 14)
+	UITheme.style_dash_button(close_btn, UITheme.DASH_CARD, UITheme.DASH_CARD_HOV, UITheme.DASH_BORDER, 12, UITheme.DASH_TEXT)
 	close_btn.pressed.connect(func():
 		hide()
 		closed.emit()
@@ -161,50 +151,159 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func open_menu() -> void:
+	_status_lbl.text = ""
 	_refresh()
 	show()
-	_card.pivot_offset = _card.size * 0.5
-	_card.scale = Vector2(0.88, 0.88)
-	_card.modulate.a = 0.0
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.set_parallel(true)
-	tw.tween_property(_card, "scale", Vector2.ONE, 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	tw.tween_property(_card, "modulate:a", 1.0, 0.16)
+	if not bool(SaveManager.data.get("reduced_motion", false)):
+		_card.modulate.a = 0.0
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_card, "modulate:a", 1.0, 0.16)
 
 func _refresh() -> void:
-	var st := DailyManager.get_status()
-	var ch: Dictionary = st["challenge"]
-	_date_lbl.text = "DATE  %s" % str(ch["date"])
-	_title_lbl.text = str(ch["title"])
-	_desc_lbl.text = str(ch["desc"])
-	var prog := int(st["progress"])
-	var target := maxi(1, int(st["target"]))
-	var ratio := clampf(float(prog) / float(target), 0.0, 1.0)
-	_progress_fill.anchor_right = ratio
-	_progress_fill.offset_right = 0.0
-	_progress_fill.color = UITheme.SUCCESS if bool(st["completed"]) else UITheme.CYAN
-	_progress_lbl.text = "%d / %d" % [prog, target]
-	_reward_lbl.text = "+%d COINS" % int(ch["reward"])
+	_date_lbl.text = "DATE  %s  •  OFFLINE LOCAL PROGRESS" % DailyManager.get_today_key()
 
-	if bool(st["claimed"]):
-		_claim_btn.text = "REWARD CLAIMED"
-		_claim_btn.disabled = true
-		_status_lbl.text = "Great job! Come back tomorrow for a new challenge."
-		_status_lbl.add_theme_color_override("font_color", UITheme.SUCCESS)
-	elif bool(st["completed"]):
-		_claim_btn.text = "CLAIM REWARD"
-		_claim_btn.disabled = false
-		_status_lbl.text = "Challenge complete — claim your bonus coins!"
-		_status_lbl.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
+	# Rebuild 7-Day Login Strip
+	for c in _login_grid.get_children():
+		c.queue_free()
+	var lst := DailyManager.get_login_status()
+	var streak := int(lst["streak_day"])
+	var next_day := int(lst["next_day"])
+	var can_claim_login := bool(lst["can_claim"])
+	var rewards: Array = lst["rewards"]
+
+	for r in rewards:
+		var day := int(r["day"])
+		var is_done := (day <= streak and not (can_claim_login and streak == 7))
+		var is_today := (can_claim_login and day == next_day)
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b_col := UITheme.DASH_GOLD if is_today else (UITheme.DASH_GREEN if is_done else UITheme.DASH_BORDER)
+		var bg_col := Color("#24201A") if is_today else (Color("#10221C") if is_done else UITheme.DASH_CARD)
+		cell.add_theme_stylebox_override("panel", UITheme.make_dash_card(bg_col, b_col, 9, 1, 2, 6))
+		_login_grid.add_child(cell)
+
+		var cv := VBoxContainer.new()
+		cv.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_theme_constant_override("separation", 2)
+		cell.add_child(cv)
+		var dl := Label.new()
+		dl.text = "D%d" % day
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dl.add_theme_font_size_override("font_size", 10)
+		dl.add_theme_color_override("font_color", UITheme.DASH_GOLD if is_today else (UITheme.DASH_GREEN if is_done else UITheme.DASH_MUTED))
+		cv.add_child(dl)
+
+		var rl := Label.new()
+		var c_amt := int(r["coins"])
+		var x_amt := int(r["xp"])
+		rl.text = "✓" if is_done else (("%dc+" % c_amt if x_amt > 0 else "%dc" % c_amt) if c_amt > 0 else "%dX" % x_amt)
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rl.add_theme_font_size_override("font_size", 9)
+		rl.add_theme_color_override("font_color", UITheme.DASH_GREEN if is_done else UITheme.DASH_TEXT)
+		cv.add_child(rl)
+
+	if can_claim_login:
+		var rew_d: Dictionary = rewards[next_day - 1]
+		_login_claim_btn.text = "CLAIM DAY %d  (%s)" % [next_day, str(rew_d["label"])]
+		_login_claim_btn.disabled = false
 	else:
-		_claim_btn.text = "PLAY TO COMPLETE"
-		_claim_btn.disabled = true
-		_status_lbl.text = ""
+		_login_claim_btn.text = "DAY %d CLAIMED  •  COME BACK TOMORROW" % maxi(1, streak)
+		_login_claim_btn.disabled = true
 
-func _on_claim_pressed() -> void:
-	var got := DailyManager.claim_reward()
-	if got > 0:
-		AudioManager.play_sfx("complete", 0.0, 0.85)
-		reward_claimed.emit(got)
+	# Rebuild 3 Daily Mission Cards
+	for c in _missions_box.get_children():
+		c.queue_free()
+	var missions := DailyManager.get_missions()
+	for m in missions:
+		var slot := int(m["slot"])
+		var ch: Dictionary = m["challenge"]
+		var prog := int(m["progress"])
+		var target := maxi(1, int(m["target"]))
+		var completed := bool(m["completed"])
+		var claimed := bool(m["claimed"])
+		var can_claim := bool(m["can_claim"])
+
+		var card := PanelContainer.new()
+		var b_col := UITheme.DASH_GREEN if claimed else (UITheme.DASH_GOLD if can_claim else UITheme.DASH_BORDER)
+		card.add_theme_stylebox_override("panel", UITheme.make_dash_card(UITheme.DASH_CARD, b_col, 14, 1, 14, 12))
+		_missions_box.add_child(card)
+
+		var mv := VBoxContainer.new()
+		mv.add_theme_constant_override("separation", 6)
+		card.add_child(mv)
+
+		var top := HBoxContainer.new()
+		mv.add_child(top)
+		var tl := Label.new()
+		tl.text = str(ch["title"])
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tl.add_theme_font_size_override("font_size", 14)
+		tl.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+		top.add_child(tl)
+		var rew := Label.new()
+		rew.text = "+%dc  +%dXP" % [int(ch["reward"]), int(ch["xp"])]
+		rew.add_theme_font_size_override("font_size", 11)
+		rew.add_theme_color_override("font_color", UITheme.DASH_GOLD)
+		top.add_child(rew)
+
+		var desc := Label.new()
+		desc.text = str(ch["desc"])
+		desc.add_theme_font_size_override("font_size", 12)
+		desc.add_theme_color_override("font_color", UITheme.DASH_MUTED)
+		mv.add_child(desc)
+
+		var p_row := HBoxContainer.new()
+		p_row.add_theme_constant_override("separation", 8)
+		mv.add_child(p_row)
+		var track := ColorRect.new()
+		track.custom_minimum_size = Vector2(0, 8)
+		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		track.color = Color("#1B2A48")
+		p_row.add_child(track)
+		var fill := ColorRect.new()
+		fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		fill.anchor_right = clampf(float(prog) / float(target), 0.0, 1.0)
+		fill.color = UITheme.DASH_GREEN if (completed or claimed) else UITheme.DASH_CYAN
+		track.add_child(fill)
+		var pl := Label.new()
+		pl.text = "%d/%d" % [prog, target]
+		pl.add_theme_font_size_override("font_size", 11)
+		pl.add_theme_color_override("font_color", UITheme.DASH_TEXT)
+		p_row.add_child(pl)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 36)
+		btn.add_theme_font_size_override("font_size", 12)
+		if claimed:
+			btn.text = "CLAIMED"
+			btn.disabled = true
+			UITheme.style_dash_button(btn, UITheme.DASH_SEC, UITheme.DASH_SEC, UITheme.DASH_GREEN, 10, UITheme.DASH_GREEN)
+		elif can_claim:
+			btn.text = "CLAIM REWARD"
+			btn.disabled = false
+			UITheme.apply_dash_primary_button(btn)
+			btn.pressed.connect(func(s_idx: int = slot): _on_claim_mission(s_idx))
+		else:
+			btn.text = "IN PROGRESS"
+			btn.disabled = true
+			UITheme.style_dash_button(btn, UITheme.DASH_SEC, UITheme.DASH_SEC, UITheme.DASH_BORDER, 10, UITheme.DASH_MUTED)
+		mv.add_child(btn)
+
+func _on_claim_mission(slot_idx: int) -> void:
+	var res := DailyManager.claim_mission(slot_idx)
+	var coins := int(res["coins"])
+	var xp := int(res["xp"])
+	if coins > 0 or xp > 0:
+		_status_lbl.text = "Claimed +%d coins & +%d XP!" % [coins, xp]
+		reward_claimed.emit(coins)
+	_refresh()
+
+func _on_claim_login() -> void:
+	var res := DailyManager.claim_login_reward()
+	var day := int(res["day"])
+	if day > 0:
+		_status_lbl.text = "Day %d bonus claimed! (+%dc, +%dXP)" % [day, int(res["coins"]), int(res["xp"])]
+		reward_claimed.emit(int(res["coins"]))
 	_refresh()

@@ -22,8 +22,11 @@ const DAILY_SCENE := preload("res://ui/daily_menu.tscn")
 const ACHIEVEMENTS_SCENE := preload("res://ui/achievements_menu.tscn")
 const STATS_SCENE := preload("res://ui/stats_menu.tscn")
 const HOWTO_SCENE := preload("res://ui/how_to_play_menu.tscn")
+const PROFILE_SCENE := preload("res://ui/profile_menu.tscn")
+const WEEKLY_SCENE := preload("res://ui/weekly_menu.tscn")
 
 var _coin_lbl: Label
+var _pilot_name_lbl: Label
 var _pilot_lvl_lbl: Label
 var _xp_fill: ColorRect
 var _avatar_robot: RobotVisual
@@ -40,6 +43,8 @@ var _daily_menu: DailyMenu
 var _achievements_menu: AchievementsMenu
 var _stats_menu: StatsMenu
 var _howto_menu: HowToPlayMenu
+var _profile_menu: ProfileMenu
+var _weekly_menu: WeeklyMenu
 var _credits_layer: CanvasLayer
 var _about_layer: CanvasLayer
 var _play_btn: Button
@@ -92,20 +97,24 @@ func _build_ui() -> void:
 	top_bar.add_theme_constant_override("separation", 8)
 	content.add_child(top_bar)
 
-	# Left: Profile pill (avatar + name + real level + XP bar)
-	var prof_card := PanelContainer.new()
-	prof_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var prof_st := _make_card_style(CARD_BG, BORDER, 14, 1)
-	prof_st.content_margin_left = 10
-	prof_st.content_margin_right = 12
-	prof_st.content_margin_top = 8
-	prof_st.content_margin_bottom = 8
-	prof_card.add_theme_stylebox_override("panel", prof_st)
-	top_bar.add_child(prof_card)
+	# Left: Profile pill (avatar + name + real level + XP bar — taps open Player Profile!)
+	var prof_btn := Button.new()
+	prof_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prof_btn.custom_minimum_size = Vector2(0, 56)
+	_style_flat_button(prof_btn, CARD_BG, CARD_HOVER, BORDER, 14)
+	UITheme.attach_button_juice(prof_btn)
+	prof_btn.pressed.connect(func(): _profile_menu.open_menu())
+	top_bar.add_child(prof_btn)
 
 	var prow := HBoxContainer.new()
+	prow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prow.offset_left = 10
+	prow.offset_right = -12
+	prow.offset_top = 8
+	prow.offset_bottom = -8
 	prow.add_theme_constant_override("separation", 10)
-	prof_card.add_child(prow)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prof_btn.add_child(prow)
 
 	var avatar_box := Panel.new()
 	avatar_box.custom_minimum_size = Vector2(40, 40)
@@ -140,11 +149,12 @@ func _build_ui() -> void:
 	pinfo.add_child(p_top)
 
 	var p_name := Label.new()
-	p_name.text = "PILOT"
+	p_name.text = SaveManager.get_player_name()
 	p_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p_name.add_theme_font_size_override("font_size", 13)
 	p_name.add_theme_color_override("font_color", TEXT_PRI)
 	p_top.add_child(p_name)
+	_pilot_name_lbl = p_name
 
 	_pilot_lvl_lbl = Label.new()
 	_pilot_lvl_lbl.text = "LVL 1"
@@ -426,10 +436,21 @@ func _build_ui() -> void:
 
 	_settings_menu = SETTINGS_SCENE.instantiate()
 	add_child(_settings_menu)
+	_settings_menu.replay_tutorial_requested.connect(func(): _howto_menu.open_menu())
 
 	_daily_menu = DAILY_SCENE.instantiate()
 	add_child(_daily_menu)
 	_daily_menu.reward_claimed.connect(func(_amt: int): _refresh_all())
+	_daily_menu.weekly_requested.connect(func(): _weekly_menu.open_menu())
+
+	_weekly_menu = WEEKLY_SCENE.instantiate()
+	add_child(_weekly_menu)
+	_weekly_menu.reward_claimed.connect(func(_amt: int): _refresh_all())
+
+	_profile_menu = PROFILE_SCENE.instantiate()
+	add_child(_profile_menu)
+	_profile_menu.closed.connect(_refresh_all)
+	_profile_menu.weekly_requested.connect(func(): _weekly_menu.open_menu())
 
 	_achievements_menu = ACHIEVEMENTS_SCENE.instantiate()
 	add_child(_achievements_menu)
@@ -446,11 +467,11 @@ func _build_ui() -> void:
 
 	_credits_layer = _build_text_modal(
 		"CREDITS",
-		"GRAVITY FLIP 3.0\n\nStudio: Next BuildX\nEngine: Godot 4.8 (GL Compatibility)\n\nOriginal Procedural Art, Audio &\n20 Worlds / 200 Levels / 50 Skins\n\nThank you for playing!"
+		"GRAVITY FLIP 4.0\n\nStudio: Next BuildX\nEngine: Godot 4.8 (GL Compatibility)\n\nOriginal Procedural Art, Audio &\n20 Worlds / 200 Levels / 50 Skins\n\nThank you for playing!"
 	)
 	_about_layer = _build_text_modal(
 		"ABOUT",
-		"Control the Fall, Master the Flip.\n\nHold anywhere (or Space / W / Up /\nLeft Click) to rise. Release to fall.\n\n• 20 Worlds & 200 Levels\n• 600 Energy Stars\n• 50 Unique Robot Skins\n• Offline Saves & Daily Challenges\n\nVersion 3.0  •  Next BuildX"
+		"Control the Fall, Master the Flip.\n\nHold anywhere (or Space / W / Up /\nLeft Click) to rise. Release to fall.\n\n• 20 Worlds & 200 Levels\n• 600 Energy Stars\n• 50 Unique Robot Skins\n• Daily, Login & Weekly Rewards\n\nVersion 4.0  •  Next BuildX"
 	)
 
 func _apply_safe_margins() -> void:
@@ -625,11 +646,12 @@ func _build_text_modal(title_text: String, body_text: String) -> CanvasLayer:
 func _refresh_all() -> void:
 	var coins := SaveManager.get_total_coins()
 	var cleared := SaveManager.get_completed_level_count()
-	var stars := SaveManager.get_total_stars()
-	var total_xp := cleared * 100 + stars * 35
-	var pilot_lvl := 1 + int(total_xp / 500)
-	var xp_ratio := float(total_xp % 500) / 500.0
+	var lv_info := SaveManager.get_player_level_info()
+	var pilot_lvl := int(lv_info["level"])
+	var xp_ratio := float(lv_info["ratio"])
 
+	if _pilot_name_lbl != null:
+		_pilot_name_lbl.text = SaveManager.get_player_name()
 	if _coin_lbl != null:
 		_coin_lbl.text = str(coins)
 	if _pilot_lvl_lbl != null:
@@ -657,20 +679,22 @@ func _refresh_all() -> void:
 
 	var ds := DailyManager.get_status()
 	var ch: Dictionary = ds["challenge"]
+	var claim_cnt := int(ds.get("claimable_count", 0))
+	var done_cnt := int(ds.get("done_count", 0))
 	if _nav_sub_lbls.has("daily"):
 		var dl := _nav_sub_lbls["daily"] as Label
-		dl.text = "Claimed" if bool(ds["claimed"]) else ("Ready!" if bool(ds["completed"]) else "%d / %d" % [int(ds["progress"]), int(ds["target"])])
+		dl.text = ("%d Ready!" % claim_cnt) if claim_cnt > 0 else ("%d / 3 Done" % done_cnt)
 	if _daily_title_lbl != null:
 		_daily_title_lbl.text = "DAILY: %s" % str(ch["title"])
 	if _daily_desc_lbl != null:
-		_daily_desc_lbl.text = str(ch["desc"])
+		_daily_desc_lbl.text = "3 Missions + 7-Day Login Bonus (%d/3)" % done_cnt
 	if _daily_reward_lbl != null:
-		_daily_reward_lbl.text = "+%d coins  •  %d/%d" % [int(ch["reward"]), int(ds["progress"]), int(ds["target"])]
+		_daily_reward_lbl.text = "+%dc +%dXP  •  %d/%d" % [int(ch["reward"]), int(ch.get("xp", 0)), int(ds["progress"]), int(ds["target"])]
 	if _daily_btn != null:
-		if bool(ds["claimed"]):
+		if done_cnt >= 3 and claim_cnt == 0:
 			_daily_btn.text = "DONE"
 			_daily_btn.add_theme_color_override("font_color", SUCCESS)
-		elif bool(ds["completed"]):
+		elif claim_cnt > 0 or bool(DailyManager.get_login_status()["can_claim"]):
 			_daily_btn.text = "CLAIM"
 			_daily_btn.add_theme_color_override("font_color", GOLD)
 		else:

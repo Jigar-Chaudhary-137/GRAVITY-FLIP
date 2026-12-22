@@ -158,12 +158,12 @@ func _build_ui() -> void:
 
 	ctrl_grid.add_child(_make_info_card(
 		"WINDOWS PC",
-		"• HOLD Space / W / Up / Mouse\n  to rise smoothly\n• RELEASE to fall with gravity\n• ESC / P: Pause  •  R: Restart",
+		"• HOLD Space / W / Up / Mouse\n  to rise • RELEASE to fall\n• Collect coins & 3 Energy Stars\n• ESC / P: Pause  •  R: Restart",
 		UITheme.CYAN
 	))
 	ctrl_grid.add_child(_make_info_card(
 		"ANDROID",
-		"• TOUCH & HOLD anywhere\n  in gameplay to rise\n• RELEASE finger to fall\n• Tap II button to pause",
+		"• TOUCH & HOLD anywhere\n  to rise • RELEASE to fall\n• Dodge upper & lower spikes\n• Reach portal • II to pause",
 		Color("#c084fc")
 	))
 
